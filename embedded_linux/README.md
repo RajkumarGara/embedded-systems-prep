@@ -1,8 +1,6 @@
 # Embedded Linux
 
-This section is organized as a knowledge base for embedded Linux concepts and workflows.
-
-The goal is not just to collect Linux definitions, but to build a practical understanding of how embedded Linux systems are brought up, configured, extended, and debugged on real hardware.
+The goal is to build a practical understanding of how embedded Linux systems are brought up, configured, extended, and debugged on real hardware.
 
 ## What This Section Covers
 
@@ -16,21 +14,6 @@ After working through this section, you should be able to:
 - write or debug user-space programs that interact with devices and services
 - understand how Linux drivers fit into the system, even if you are not yet a kernel specialist
 - debug common board, kernel, rootfs, and startup issues systematically
-
-## Folder Layout
-
-```text
-embedded_linux/
-├── README.md
-├── boot_and_bsp/
-├── device_tree/
-├── kernel_core/
-├── linux_drivers/
-├── build_systems/
-├── rootfs_and_init/
-├── userspace_programming/
-└── debugging_and_troubleshooting/
-```
 
 ## What Goes In Each Folder
 
@@ -165,26 +148,27 @@ Good first notes:
 - `driver-probe-failure-checklist.md`
 - `userspace-debugging-tools.md`
 
-## Recommended Study Order
+## Learning Priority
 
-Study in this order:
+Use this as both study order and rough weighting.
 
-1. `boot_and_bsp/`
-2. `device_tree/`
-3. `build_systems/`
-4. `rootfs_and_init/`
-5. `userspace_programming/`
-6. `kernel_core/`
-7. `linux_drivers/`
-8. `debugging_and_troubleshooting/`
+1. 25%: [userspace_programming/](userspace_programming/) because device-facing applications, daemons, IPC, sockets, and `/dev` interaction show up often
+2. 20%: [debugging_and_troubleshooting/](debugging_and_troubleshooting/) because integration and failure analysis are constant parts of embedded Linux work
+3. 15%: [rootfs_and_init/](rootfs_and_init/) because startup flow, service management, filesystem layout, and deployment behavior affect the whole system
+4. 15%: [device_tree/](device_tree/) because hardware enablement and driver binding problems are common
+5. 10%: [build_systems/](build_systems/) because image creation, package integration, and cross-compilation matter a lot in product work
+6. 7%: [linux_drivers/](linux_drivers/) because understanding the driver model and common driver paths is valuable even when you are not writing drivers from scratch
+7. 5%: [boot_and_bsp/](boot_and_bsp/) because bring-up is important, but it is not the highest-frequency area in many roles once a platform is established
+8. 3%: [kernel_core/](kernel_core/) because practical familiarity is necessary, but deep kernel internals usually contribute less early than user space, debugging, and integration
 
-That order is intentional:
+This order is intentional:
 
-- boot and device tree explain why a board comes up or fails
-- build systems and rootfs explain how the final image is assembled
-- user-space programming helps connect the Linux system view to application behavior
-- kernel and drivers matter a lot, but they are easier once the overall system picture is clear
-- debugging should stay active throughout, but it becomes much more valuable once you have examples from the earlier folders
+- user-space programming is where a large amount of practical Linux application and service work happens
+- debugging and troubleshooting are core daily skills because most embedded Linux problems cross multiple layers
+- root filesystem and init explain how services, files, and startup behavior fit together on the target
+- device tree and build systems are important integration layers between hardware, software, and release images
+- driver knowledge matters, but it is often more useful after the system-level picture is clear
+- boot and kernel internals remain important, but they usually provide better return once the higher-frequency work is familiar
 
 ## Core Coverage
 
@@ -208,16 +192,3 @@ Keep these topics in other repo sections:
 - generic OS theory in `operating_systems/`
 - MCU register-level firmware and peripheral details in `embedded_concepts/` and `embedded_drivers/`
 - standalone question banks and quiz-style notes outside this section
-
-## Best Next Files To Create
-
-Start by writing these notes before expanding the rest:
-
-1. `boot_and_bsp/boot-chain.md`
-2. `device_tree/device-tree-basics.md`
-3. `build_systems/yocto-vs-buildroot.md`
-4. `rootfs_and_init/init-systems-overview.md`
-5. `userspace_programming/linux-userspace-io.md`
-6. `kernel_core/kernel-config-and-modules.md`
-7. `linux_drivers/linux-driver-model.md`
-8. `debugging_and_troubleshooting/boot-debugging.md`
