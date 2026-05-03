@@ -15,24 +15,29 @@ This folder covers how the system layout, init flow, and service startup work in
 
 Many real issues in embedded Linux are not kernel problems. They are service-startup, packaging, filesystem-layout, or persistence-design problems. Understanding the rootfs and init flow is essential for system behavior.
 
-## Common Problems
+## Notes In This Folder
 
-- System boots but required service never starts
-- Root filesystem mounts read-only unexpectedly or fails to mount
-- Persistent data is lost after reboot
-- Wrong init system assumptions lead to broken startup scripts
-- Files expected by the application are missing from the image
+- [root-filesystem-basics.md](root-filesystem-basics.md): what the root filesystem is, what it contains, and what breaks when it is wrong
+- [init-systems-overview.md](init-systems-overview.md): what happens after the kernel mounts rootfs and how user space actually starts
+- [systemd-basics.md](systemd-basics.md): practical `systemd` usage for startup debugging, service state, and unit inspection
+- [read-only-rootfs-patterns.md](read-only-rootfs-patterns.md): why products use read-only rootfs designs and how writable state is handled safely
+- [persistent-storage-layout.md](persistent-storage-layout.md): how to separate system image, configuration, logs, and runtime data on target storage
 
-## Suggested Notes
+## Coverage Status
 
-- `root-filesystem-basics.md`
-- `init-systems-overview.md`
-- `systemd-basics.md`
-- `read-only-rootfs-patterns.md`
-- `persistent-storage-layout.md`
+This folder has enough starter content for a strong working foundation.
 
-## Practical Questions To Answer
+What it already covers well:
 
-- What happens after the kernel mounts the root filesystem?
-- How does a service get started at boot?
-- When should a system use read-only rootfs plus overlay storage?
+- root filesystem purpose and layout
+- handoff from kernel to init
+- practical `systemd` debugging
+- read-only rootfs design patterns
+- persistent data and storage layout thinking
+
+What can be added later if needed:
+
+- BusyBox init specifics
+- A/B update layouts and rollback patterns
+- factory reset and recovery partition design
+- log rotation and field diagnostics strategy
