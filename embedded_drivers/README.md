@@ -6,6 +6,7 @@ Driver-oriented notes and implementations for common MCU peripherals.
 
 | File | What's Inside |
 |---|---|
+| [DRIVER_ROADMAP.md](DRIVER_ROADMAP.md) | Execution order, checklist, and definition of done for building the embedded driver stack |
 | [stm32-core-features.md](stm32-core-features.md) | Short STM32-focused reference for clocks, buses, NVIC, GPIO alternate functions, and register patterns needed before writing UART, ADC, CAN, SPI, I2C, and timer drivers |
 
 ## Driver Areas
