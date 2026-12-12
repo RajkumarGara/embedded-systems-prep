@@ -1,317 +1,120 @@
 # Memory Corruption Debugging
 
-> Memory corruption bugs are the hardest class of embedded bugs — symptoms appear far from the root cause. These cases train you to recognize patterns and narrow down the source.
+## 1. Stack content overwrites nearby data
+- **Issue:** Crashes, corrupt locals, or return-address faults appear with deep calls or large local buffers.
+- **Debug:** Paint `_sstack` through `_estack` with a sentinel, identify the first changed byte, and enable RTOS overflow checking. Capture stacked PC/LR and the HardFault address; compare a worst-depth run with a shallow run.
+- **Cause:** Task, interrupt, or linker stack allocation is too small, or an out-of-bounds write corrupts a frame.
+- **Fix:** Move large buffers to static or pool storage, reduce recursion, and increase the stack allocation. Use `-fstack-usage` and measured interrupt nesting to set the reserve.
+- **Prevent:** Measure peak usage under worst-case nesting and enable stack canaries or overflow detection in test builds.
 
----
-
-## Case 1: Stack Overflow
-
-### Symptoms
-- Random crashes, especially in deeply nested function calls
-- Local variables appear corrupted
-- Return address overwritten → jumps to garbage address
-- HardFault on ARM Cortex-M
-
-### The Bug
-
-```c
-void process_data(uint8_t *data, size_t len) {
-    char buffer[64];   // 64 bytes on stack
-    char temp[1024];   // 1024 bytes on stack — too large for embedded!
-
-    memcpy(temp, data, len);  // if len > 1024, stack overflow
-    parse(buffer, temp, len);
-}
-```
-
-### How to Diagnose
-
-1. **Fill stack with known pattern** at startup:
+## 2. A buffer write corrupts an adjacent object
+- **Issue:** An unrelated variable changes, and layout-sensitive builds or link maps alter the symptom.
+- **Debug:** Watchpoint the corrupted variable, inspect adjacent `.map` addresses, and place canaries around the suspected buffer. Stop on the first watchpoint hit rather than at the later crash.
+- **Cause:** An index or copy length exceeds the destination and writes into the next variable or heap metadata.
+- **Fix:**
 
 ```c
-// In startup code, fill stack region with 0xDEADBEEF
-extern uint32_t _estack, _sstack;
-uint32_t *p = &_sstack;
-while (p < &_estack) {
-    *p++ = 0xDEADBEEF;
-}
+char name[8];
+size_t n = snprintf(name, sizeof(name), "%s", input);
+if (n >= sizeof(name)) reject_invalid_name();
 ```
 
-2. **Check stack watermark** — find where the pattern ends:
+Validate lengths before every copy or indexed write; do not hide the fault by increasing unrelated array sizes.
+- **Prevent:** Enable bounds instrumentation and property tests that include exact-size, over-size, and unterminated inputs.
+
+## 3. A freed object is read or released twice
+- **Issue:** Behavior changes with allocation pattern, or a fault appears after the second owner finishes.
+- **Debug:** Poison released memory, log allocation/free caller addresses, and run AddressSanitizer or Valgrind on the host. Compare plain access, stale access, and duplicate release traces.
+- **Cause:** A stale pointer survives after `free`, or two owners attempt to release the same object.
+- **Fix:**
 
 ```c
-uint32_t stack_used(void) {
-    extern uint32_t _sstack, _estack;
-    uint32_t *p = &_sstack;
-    while (*p == 0xDEADBEEF && p < &_estack) p++;
-    return (uint32_t)(&_estack - p) * sizeof(uint32_t);
-}
-```
-
-3. **Enable stack overflow detection** in RTOS (FreeRTOS: `configCHECK_FOR_STACK_OVERFLOW`)
-
-### The Fix
-
-- Move large buffers to static or heap allocation
-- Reduce recursion depth
-- Increase stack size in linker script or RTOS task config
-- Use `-fstack-usage` (GCC) to analyze stack consumption per function
-
----
-
-## Case 2: Buffer Overflow Corrupting Adjacent Variables
-
-### Symptoms
-- A variable changes value "on its own"
-- Bug appears/disappears when adding/removing unrelated variables
-- Printf debugging "fixes" the bug (changes memory layout)
-
-### The Bug
-
-```c
-struct {
-    char name[8];
-    uint32_t status;
-} device;
-
-strcpy(device.name, "TEMPERATURE");  // 12 bytes into 8-byte buffer!
-// "TURE" + null terminator overwrites device.status
-```
-
-### How to Diagnose
-
-1. **Use a watchpoint (data breakpoint)** on the corrupted variable:
-
-```
-# GDB
-(gdb) watch device.status
-(gdb) continue
-# Breaks when status is written — shows the offending code
-```
-
-2. **Check neighboring memory** in `.map` file — what's adjacent?
-
-3. **Add canary values** around suspected variables:
-
-```c
-uint32_t canary1 = 0xCAFEBABE;
-char buffer[64];
-uint32_t canary2 = 0xCAFEBABE;
-
-// After operations, check:
-assert(canary1 == 0xCAFEBABE);
-assert(canary2 == 0xCAFEBABE);
-```
-
-### The Fix
-
-- Use `strncpy` / `snprintf` with explicit size limits
-- Add bounds checking at system boundaries
-- Use struct padding awareness to predict which members get corrupted
-
----
-
-## Case 3: Use-After-Free
-
-### Symptoms
-- Data reads return correct values sometimes, garbage other times
-- Bug depends on allocation patterns (appears under load)
-- Different behavior in debug vs release builds
-
-### The Bug
-
-```c
-struct Sensor *sensor = malloc(sizeof(struct Sensor));
-sensor->id = 1;
-sensor->value = 25.0f;
-
-process_sensor(sensor);
-free(sensor);
-
-// ... later, in another part of the code ...
-printf("Sensor %d: %.1f\n", sensor->id, sensor->value);  // USE-AFTER-FREE
-// Memory may have been reallocated for something else
-```
-
-### How to Diagnose
-
-1. **Poison freed memory:**
-
-```c
-void safe_free(void **ptr, size_t size) {
-    if (*ptr) {
-        memset(*ptr, 0xDD, size);  // fill with known pattern
+void release(message_t **ptr) {
+    if (*ptr != NULL) {
+        memset(*ptr, 0xDD, sizeof(**ptr));
         free(*ptr);
         *ptr = NULL;
     }
 }
 ```
 
-2. **On desktop:** Use Valgrind or AddressSanitizer:
+Set pointers to NULL after release and keep allocation/free ownership in one scope or owner module.
+- **Prevent:** Prefer startup/static pools, lifetime tracking, and heap instrumentation where dynamic allocation is required.
 
-```bash
-gcc -fsanitize=address -g program.c -o program
-./program
-```
-
-3. **On embedded:** Track allocations with wrapper functions that log caller address:
-
-```c
-void *debug_malloc(size_t size, const char *file, int line) {
-    void *p = malloc(size);
-    log_alloc(p, size, file, line);
-    return p;
-}
-#define malloc(s) debug_malloc(s, __FILE__, __LINE__)
-```
-
-### The Fix
-
-- Set pointers to NULL after free
-- Use RAII-like patterns (allocate and free at the same scope level)
-- Avoid dynamic allocation entirely on embedded (use static pools)
-
----
-
-## Case 4: Unaligned Memory Access
-
-### Symptoms
-- HardFault on ARM Cortex-M0/M0+
-- Works on Cortex-M3/M4 (supports unaligned), fails on M0
-- Crash occurs only with packed structs or odd buffer offsets
-
-### The Bug
-
-```c
-uint8_t rx_buffer[100];
-// ... fill buffer from UART ...
-
-// Cast to struct at arbitrary offset
-struct __attribute__((packed)) Header {
-    uint8_t type;
-    uint32_t length;  // offset 1 — NOT 4-byte aligned!
-};
-
-struct Header *hdr = (struct Header *)&rx_buffer[3];
-uint32_t len = hdr->length;  // UNALIGNED ACCESS — HardFault on M0
-```
-
-### How to Diagnose
-
-1. **Check fault registers** on ARM:
-
-```c
-void HardFault_Handler(void) {
-    uint32_t cfsr = SCB->CFSR;
-    if (cfsr & SCB_CFSR_UNALIGNED_Msk) {
-        // Unaligned access fault
-        uint32_t pc = /* read stacked PC */;
-        // pc tells you which instruction faulted
-    }
-}
-```
-
-2. **Enable unaligned access traps** even on Cortex-M3/M4 during testing:
-
-```c
-SCB->CCR |= SCB_CCR_UNALIGN_TRP_Msk;
-```
-
-### The Fix
-
-- Use `memcpy` to safely copy from unaligned sources:
-
-```c
-uint32_t len;
-memcpy(&len, &rx_buffer[4], sizeof(len));  // safe on all platforms
-```
-
-- Use byte-by-byte access for protocol parsing:
+## 4. Packed or offset data uses wrong alignment
+- **Issue:** A HardFault occurs only on strict-alignment cores or at odd receive-buffer offsets.
+- **Debug:** Check `SCB->CFSR` for an unaligned exception, inspect the stacked PC, and enable alignment traps during testing. Repeat with a correctly aligned copy to separate hardware alignment support from software offsets.
+- **Cause:** A cast makes a 16/32-bit access begin at a packed or receive-buffer address that is not aligned for the core.
+- **Fix:**
 
 ```c
 uint32_t read_u32_le(const uint8_t *buf) {
-    return (uint32_t)buf[0]       |
-           (uint32_t)buf[1] << 8  |
+    return (uint32_t)buf[0] |
+           (uint32_t)buf[1] << 8 |
            (uint32_t)buf[2] << 16 |
            (uint32_t)buf[3] << 24;
 }
+
+uint32_t len;
+memcpy(&len, rx_buffer + 4, sizeof(len));
 ```
 
----
+- **Prevent:** Define wire-format fields explicitly, avoid casts into packed buffers, and test on the strictest supported core.
 
-## Case 5: ISR / Main Context Race Condition
-
-### Symptoms
-- Intermittent data corruption
-- Bug appears under high interrupt rate
-- Adding delays or disabling optimizations "fixes" the bug
-
-### The Bug
+## 5. ISR and task contexts observe torn shared state
+- **Issue:** Related values intermittently disagree when interrupt rate or compiler optimization changes.
+- **Debug:** Trace every producer/consumer access and compare native-width reads with critical-section copies. Toggle interrupts at the suspected update; if the mismatch disappears, ownership or synchronization is suspect, not the peripheral itself.
+- **Cause:** A logical update spans several variables or words, so a reader combines old and new state.
+- **Fix:**
 
 ```c
-volatile uint32_t adc_value;
-volatile uint8_t data_ready;
-
-void ADC_ISR(void) {
-    adc_value = ADC->DR;  // write 32-bit value
-    data_ready = 1;
-}
-
-void main_loop(void) {
-    if (data_ready) {
-        uint32_t val = adc_value;  // might read TORN value
-        data_ready = 0;
-        process(val);
-    }
+void publish(adc_sample_t *dst, const adc_sample_t *src) {
+    __disable_irq();
+    *dst = *src;
+    __enable_irq();
 }
 ```
 
-**Why it breaks:** On 8-bit or 16-bit MCUs, a 32-bit write is not atomic. The ISR can interrupt the main loop between reading the high and low bytes — you get half old, half new data.
+Use a double buffer or sequence counter for large snapshots, and keep the synchronized region short.
+- **Prevent:** Define atomic or synchronized shared interfaces and stress-test them at the worst interrupt rate.
 
-### How to Diagnose
+## 6. Linker sections overlap or initialize incorrectly
+- **Issue:** Globals or peripherals behave differently after changing link options, object order, or build settings.
+- **Debug:** Compare the generated `.map` for section addresses and overlap, enable linker map/diagnostic output, and verify startup copies from load to runtime addresses. A software-only change that preserves addresses is evidence against an overlap if the symptom remains.
+- **Cause:** The linker script places sections on wrong addresses, two regions overlap, or `.data`/`.bss` initialization is incomplete.
+- **Fix:**
 
-- Check if the corrupted values look like "mixed" data (top half old, bottom half new)
-- Verify whether the data type exceeds the MCU's native word size
+```ld
+.data :
+{
+    _sdata = .;
+    *(.data .data.*)
+    _edata = .;
+} > RAM AT > FLASH
+```
 
-### The Fix
+Correct region boundaries and startup copy/zero loops from the map and linker symbols; verify each runtime address after reset.
+- **Prevent:** Enforce linker-region checks and add startup tests for symbol ranges, overlap, `.data`, and `.bss`.
+
+## 7. Volatile is used as the sole synchronization mechanism
+- **Issue:** A flag or register cache works under debug but fails at optimization level, or on a different compiler/core.
+- **Debug:** Inspect assembly for eliminated or merged accesses and compare optimization levels. Repeat with the exact memory and synchronization primitive; a fixed result under a barrier or critical section separates compiler assumptions from electrical faults.
+- **Cause:** `volatile` prevents compiler caching but does not create atomicity, ordering, or mutual exclusion.
+- **Fix:**
 
 ```c
-void main_loop(void) {
-    if (data_ready) {
-        __disable_irq();
-        uint32_t val = adc_value;
-        data_ready = 0;
-        __enable_irq();
-        process(val);
-    }
-}
+volatile uint32_t count;
+__disable_irq();
+uint32_t snapshot = count;
+__enable_irq();
 ```
 
-Or use a double-buffer / sequence counter pattern:
+Use an atomic type/API, mutex, critical section, or memory barrier according to the shared data and execution contexts.
+- **Prevent:** Document memory ownership and synchronization, run race/checker tools, and test every supported optimization level.
 
-```c
-volatile uint32_t adc_buf[2];
-volatile uint8_t adc_idx;
-
-void ADC_ISR(void) {
-    adc_buf[!adc_idx] = ADC->DR;
-    adc_idx = !adc_idx;
-}
-
-void main_loop(void) {
-    uint32_t val = adc_buf[adc_idx];  // always reads consistent value
-}
-```
-
----
-
-## Quick Reference: Debugging Techniques
-
-| Bug class | Key symptom | Primary tool |
-|---|---|---|
-| Stack overflow | Crash in deep calls, corrupted locals | Stack watermark / canary fill |
-| Buffer overflow | Adjacent variable corruption | Data watchpoint (GDB) |
-| Use-after-free | Intermittent garbage reads | Valgrind / ASan / poison-on-free |
-| Unaligned access | HardFault on strict-alignment MCU | CFSR register, `memcpy` fix |
-| ISR race condition | Intermittent tearing, timing-dependent | Disable IRQ / atomic access |
-| Heap fragmentation | Allocation failure after long uptime | Static pools, track high-water mark |
+## 8. Heap metadata is corrupted before an object fault
+- **Issue:** The reported fault occurs far from the actual write, often after allocation layout or pool pressure changes.
+- **Debug:** Enable heap canaries and guard bands, check corruption on every free, and repeat with a heap fill pattern. Compare heap object boundaries rather than trusting the final crashing PC as the first failure.
+- **Cause:** An overflow overwrites allocator metadata or another heap block, or the wrong allocation size is passed to cleanup.
+- **Fix:** Replace unchecked writes with bounded APIs, check allocation size in ownership code, and return to static pools for tightly bounded real-time objects.
+- **Prevent:** Add allocator guards, heap accounting, allocation-at-startup policy, and stress tests with fragmentation and maximum payloads.

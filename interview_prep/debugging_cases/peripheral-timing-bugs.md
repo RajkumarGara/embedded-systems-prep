@@ -1,326 +1,92 @@
-# Peripheral & Timing Debugging
+# Peripheral and Timing Debugging
 
-> Embedded peripheral bugs are notoriously hard — the code compiles, runs, and does nothing. These cases cover the most common ways GPIO, UART, timers, interrupts, and watchdogs misbehave.
-
----
-
-## Case 1: GPIO Not Toggling
-
-### Symptoms
-- Pin stays low (or high)
-- Logic analyzer shows no output
-- Code "looks correct" when stepped in debugger
-
-### Common Causes
-
-**Cause A: Clock not enabled**
+## 1. GPIO output stays fixed or unresponsive
+- **Issue:** The pin remains low/high or a logic analyzer shows no edge despite register writes.
+- **Debug:** Read RCC clock enable, MODER/AFR, ODR/IDR/BSRR, and alternate-function settings. Toggle in a standalone case and probe the pin; an electrically stable low across a register write separates configuration from external load or pin damage.
+- **Cause:** The GPIO clock is off, the pin mode or alternate function is wrong, a multi-bit field is not cleared, or loading exceeds the pin's limits.
+- **Fix:**
 
 ```c
-// WRONG — forgot to enable GPIOA clock
-GPIOA->MODER |= (1 << 10);  // Set PA5 as output
-GPIOA->ODR |= (1 << 5);     // Set PA5 high
-// Nothing happens because GPIOA peripheral is not clocked
-```
-
-```c
-// FIX — enable clock first
 RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
-GPIOA->MODER |= (1 << 10);
-GPIOA->ODR |= (1 << 5);
+GPIOA->MODER &= ~(3U << 10);
+GPIOA->MODER |= (1U << 10); // PA5 output
+GPIOA->BSRR = (1U << 5);
 ```
 
-**Cause B: Wrong pin mode**
+- **Prevent:** Centralize pin/clock configuration, use full field masks, and include register dumps in bring-up tests.
+
+## 2. UART framing is garbled or shifted
+- **Issue:** Characters differ at some rates, stop framing fails, or the same characters are consistently wrong.
+- **Debug:** Measure a `0x55` bit period and MCO/clock output, read PCLK and the configured BRR, and compare parity, word length, and stop bits at both ends. A valid edge period but bad framing points to baud/settings; missing edges points to clock or pin routing.
+- **Cause:** BRR uses a stale/wrong clock, PLL changes leave the peripheral on old timing, framing settings differ, or TX/RX are crossed.
+- **Fix:** Recalculate from the actual runtime PCLK after clock changes, confirm 8 data bits/no parity/1 stop bit on both ends, and verify MCU TX connects to remote RX.
+- **Prevent:** Assert baud error tolerance, run loopback and line-balance tests, and reconfigure after PLL or clock-tree changes.
+
+## 3. An expected interrupt never reaches the handler
+- **Issue:** A peripheral flag rises, but the handler does not execute and the default/vector handler may run instead.
+- **Debug:** Check global mask state, peripheral enable, NVIC enable/pending/active state, vector symbol, priority masks, and flag-clearing code. If the flag rises but NVIC stays inactive, isolate the peripheral/NVIC enable path; if active but the handler is absent, inspect the vector map.
+- **Cause:** The global/peripheral/NVIC enable path is incomplete, the handler name is wrong, or the source remains asserted.
+- **Fix:**
 
 ```c
-// WRONG — MODER left as input (default 00)
-GPIOA->ODR |= (1 << 5);  // writing to output register, but pin is input
+__enable_irq();
+USART1->CR1 |= USART_CR1_RXNEIE;
+NVIC_SetPriority(USART1_IRQn, 5);
+NVIC_EnableIRQ(USART1_IRQn);
 ```
 
-**Cause C: Alternate function override**
+Verify the exact vector symbol and clear or acknowledge the source inside the handler.
+- **Prevent:** Centralize vector/enable setup and test one-shot and repeated paths with the default handler disarmed.
 
-```c
-// Pin is configured as SPI_MOSI or UART_TX by alternate function
-// Even though you set ODR, the AF takes priority
-```
-
-**Cause D: Read-Modify-Write on wrong register**
-
-```c
-GPIOA->MODER |= (1 << 10);  // Trying to set PA5 to output
-// But MODER[11:10] is a 2-bit field
-// If MODER[11] was already set, you now have 0b11 = Analog mode!
-```
-
-```c
-// FIX — clear the field first
-GPIOA->MODER &= ~(3 << 10);   // clear both bits
-GPIOA->MODER |= (1 << 10);    // then set to 01 (output)
-```
-
-### Debugging Checklist
-
-1. Is the peripheral clock enabled?
-2. Is the pin in the correct mode (input/output/AF/analog)?
-3. Is an alternate function overriding your GPIO control?
-4. Are you clearing multi-bit fields before setting?
-5. Is the pin physically connected and not held by external hardware?
-
----
-
-## Case 2: UART Sends Garbage
-
-### Symptoms
-- Terminal shows wrong characters or garbled output
-- Some characters are correct, others are wrong
-- Works at some baud rates but not others
-
-### Common Causes
-
-**Cause A: Wrong baud rate calculation**
-
-```c
-// BRR = f_CLK / baud_rate
-// Common mistake: using wrong clock frequency
-USART1->BRR = 84000000 / 115200;  // wrong if APB2 is actually 42 MHz
-```
-
-```c
-// Debug: verify the actual clock
-uint32_t pclk2 = HAL_RCC_GetPCLK2Freq();
-USART1->BRR = pclk2 / 115200;
-```
-
-**Cause B: Clock source changed after PLL config**
-
-```c
-// After changing system clock from HSI (16 MHz) to PLL (84 MHz),
-// the UART baud rate register still has the old value
-// FIX: reconfigure UART after every clock change
-```
-
-**Cause C: Wrong word length or stop bits**
-
-```c
-// MCU configured for 9-bit or 2 stop bits
-// Terminal configured for 8N1
-// Result: framing errors, garbled data
-```
-
-**Cause D: TX/RX pins swapped**
-
-```c
-// Physical wiring: MCU TX → Device TX (wrong!)
-// Correct: MCU TX → Device RX and MCU RX → Device TX
-```
-
-### Debugging Checklist
-
-1. Verify clock frequency with oscilloscope on MCO pin
-2. Calculate expected baud rate: measure time for one bit on logic analyzer
-3. Confirm 8N1 settings match on both ends
-4. Check TX/RX crossover in wiring
-5. Send `0x55` ('U') — creates alternating bit pattern, easy to verify timing
-
----
-
-## Case 3: Interrupt Never Fires
-
-### Symptoms
-- Interrupt handler never executes
-- Polling the flag shows it gets set, but ISR doesn't trigger
-- Works in one project, fails in another
-
-### Common Causes
-
-**Cause A: Global interrupts disabled**
-
-```c
-// Forgot to enable global interrupts
-// On ARM: __enable_irq();
-// On AVR: sei();
-```
-
-**Cause B: NVIC not configured**
-
-```c
-// Peripheral interrupt enabled, but NVIC entry is missing
-USART1->CR1 |= USART_CR1_RXNEIE;  // enable RX interrupt in peripheral
-// MISSING:
-NVIC_EnableIRQ(USART1_IRQn);        // enable in NVIC
-NVIC_SetPriority(USART1_IRQn, 5);   // set priority
-```
-
-**Cause C: Wrong ISR name**
-
-```c
-// WRONG — typo in handler name
-void USART1_IRQHandler(void) { ... }   // correct for STM32
-void USART1_IRQ_Handler(void) { ... }  // WRONG — extra underscore
-// The default weak handler (infinite loop) runs instead
-```
-
-**Cause D: Flag not cleared in ISR**
-
-```c
-void TIM2_IRQHandler(void) {
-    if (TIM2->SR & TIM_SR_UIF) {
-        // process timer event
-        // MISSING: TIM2->SR &= ~TIM_SR_UIF;
-        // ISR fires continuously, starving main loop
-    }
-}
-```
-
-**Cause E: Priority and preemption**
-
-```c
-// Higher-priority ISR running with same or higher priority
-// blocks this interrupt from preempting
-// On ARM Cortex-M: lower number = higher priority
-NVIC_SetPriority(SysTick_IRQn, 0);  // highest priority
-NVIC_SetPriority(USART1_IRQn, 0);   // same priority — can't preempt
-```
-
-### Debugging Checklist
-
-1. Are global interrupts enabled?
-2. Is the interrupt enabled in the peripheral AND the NVIC?
-3. Does the ISR function name match the vector table entry exactly?
-4. Is the interrupt flag cleared inside the ISR?
-5. Is the interrupt priority correct? (not masked by a higher-priority ISR)
-6. Is `__attribute__((weak))` default handler being used instead?
-
----
-
-## Case 4: Watchdog Reset Loop
-
-### Symptoms
-- System continuously resets
-- Appears to boot and immediately restart
-- Adding breakpoints "fixes" the bug (watchdog pauses in debug)
-
-### Common Causes
-
-**Cause A: Watchdog timeout too short**
-
-```c
-// Watchdog set to 10ms, but init takes 50ms
-IWDG->KR = 0xCCCC;   // start watchdog
-// ... long init: clock config, peripheral init, self-test ...
-// Watchdog expires before first kick
-```
-
-**Cause B: Blocking call prevents kicking**
+## 4. Watchdog resets recur in a timing window
+- **Issue:** The device restarts before or just after boot, especially when blocking work or debugger delays are removed.
+- **Debug:** Capture reset reason and boot count, log the last kick and longest stall, and compare the timeout with measured initialization and loop latency. A reset only after a real stall with no matching software log separates timing/configuration from spontaneous electrical reset.
+- **Cause:** Timeout is too short, initialization or a blocking call exceeds the window, or production behavior differs from debug behavior.
+- **Fix:**
 
 ```c
 while (1) {
-    IWDG->KR = 0xAAAA;          // kick watchdog
-    data = wait_for_sensor();    // blocks for 5 seconds!
-    // Watchdog timeout is 1 second — reset occurs
-    process(data);
+    process_pending_work();
+    IWDG->KR = 0xAAAA;
 }
 ```
 
-**Cause C: Debugging masks the issue**
+Kick only after bounded work; never place the kick behind an unbounded wait or hide misses in a debug build.
+- **Prevent:** Set timeout from worst-case timing, monitor liveness, and run release-like watchdog tests with stalled paths.
+
+## 5. Clock-dependent peripheral output is wrong after reconfiguration
+- **Issue:** A timer, serial clock, or sample rate changes after sleep/wake or PLL reconfiguration.
+- **Debug:** Record source, prescaler, multiplier, bus clock, and peripheral-environment snapshot before/after the transition. Compare a divide or reload value computed from runtime PCLK with a logic-analyzer period.
+- **Cause:** Derived-clock assumptions are stale, a peripheral bus enable/reset is missing, or clock recovery changes the source.
+- **Fix:**
 
 ```c
-// Many MCUs freeze the watchdog during debug halts (DBGMCU config)
-// Bug only appears in release / production
-// Enable watchdog during debug to catch this:
-DBGMCU->APB1FZ &= ~DBGMCU_APB1_FZ_DBG_IWDG_STOP;
+uint32_t timer_clock = HAL_RCC_GetPCLK1Freq();
+uint32_t ticks = (timer_clock / desired_hz) - 1;
+TIM2->ARR = ticks;
+TIM2->EGR = TIM_EGR_UG;
 ```
 
-### The Fix
+Reapply peripheral configuration after source or bus changes and validate bus-clock snapshots.
+- **Prevent:** Centralize clock transition callbacks and add startup, wake, and PLL-change regression tests.
 
-```c
-// Use a non-blocking architecture
-typedef enum { STATE_WAIT, STATE_PROCESS } State;
-State state = STATE_WAIT;
+## 6. Peripheral samples lag or arrive with duplicate timestamps
+- **Issue:** Data is stale or repeated even though the acquisition ISR/handler runs and the queue has no overflow warning.
+- **Debug:** Timestamp at ISR entry and on sample consumption, inspect overrun flags and queue depth, and trace source clock versus scheduler latency. A source-period rate mismatch points to configuration; growing entry-to-consume delay with stable queue depth points to scheduling or ownership.
+- **Cause:** The timestamp is captured too late, the producer/consumer sample ownership is ambiguous, or the acquisition clock differs from the sample clock.
+- **Fix:** Capture the source timestamp or sequence with the sample, publish one immutable packet, and consume it once; clear source overrun/acknowledge flags explicitly.
+- **Prevent:** Use monotonic sequence/timestamp fields and test under maximum rate, scheduling jitter, and queue pressure.
 
-while (1) {
-    IWDG->KR = 0xAAAA;  // kick every loop iteration
+## 7. Rising and falling edges are missed at the expected threshold
+- **Issue:** Edge counts, capture values, or input state are intermittent even though the sampled register changes during probing.
+- **Debug:** Measure rise/fall time and ringing with the probe at the pin, check pull, deglitch, debounce, and edge configuration. A clean external waveform but missed interrupt separates input configuration from noise/hardware; a ring at threshold separates analog integrity from software.
+- **Cause:** Slow or noisy transitions cross thresholds repeatedly, edge polarity is wrong, or debounce and interrupt timing disagree.
+- **Fix:** Configure the intended polarity and filtering, debounce or sequence only when the edge is electrically stable, and keep ISR work to acknowledge plus capture.
+- **Prevent:** Define electrical thresholds and worst-case bounce, characterize noise margins, and test temperature/supply corners.
 
-    switch (state) {
-    case STATE_WAIT:
-        if (sensor_data_ready()) {
-            state = STATE_PROCESS;
-        }
-        break;
-    case STATE_PROCESS:
-        process(get_sensor_data());
-        state = STATE_WAIT;
-        break;
-    }
-}
-```
-
----
-
-## Case 5: DMA Transfer Produces Wrong Data
-
-### Symptoms
-- First transfer works, subsequent transfers don't
-- Data is shifted or offset
-- Peripheral data register reads correct, but DMA destination is wrong
-
-### Common Causes
-
-**Cause A: DMA not reconfigured after transfer complete**
-
-```c
-// Many DMA controllers auto-disable after transfer
-// Must reconfigure or re-enable before next transfer
-DMA1_Stream0->CR &= ~DMA_SxCR_EN;     // disable stream
-while (DMA1_Stream0->CR & DMA_SxCR_EN); // wait for disable
-DMA1_Stream0->NDTR = BUFFER_SIZE;       // reset count
-DMA1->LIFCR = DMA_LIFCR_CTCIF0;        // clear transfer complete flag
-DMA1_Stream0->CR |= DMA_SxCR_EN;       // re-enable
-```
-
-**Cause B: Cache coherence (Cortex-M7)**
-
-```c
-// CPU writes data to buffer, DMA reads stale cached version
-uint8_t tx_buf[64];
-memcpy(tx_buf, data, 64);
-// MISSING: SCB_CleanDCache_by_Addr((uint32_t *)tx_buf, 64);
-start_dma_transfer(tx_buf, 64);
-```
-
-```c
-// DMA writes to buffer, CPU reads stale cached version
-start_dma_rx(rx_buf, 64);
-wait_for_dma_complete();
-// MISSING: SCB_InvalidateDCache_by_Addr((uint32_t *)rx_buf, 64);
-process(rx_buf);
-```
-
-**Cause C: Wrong data width**
-
-```c
-// ADC produces 16-bit data, but DMA is configured for 32-bit transfers
-// Result: every other sample is garbage
-```
-
-### Debugging Checklist
-
-1. Is DMA clock enabled?
-2. Is the correct DMA stream/channel mapped to the peripheral?
-3. Is the data width (byte/halfword/word) correct for both source and destination?
-4. Is the transfer direction correct (peripheral-to-memory or memory-to-peripheral)?
-5. Is memory increment mode enabled? (otherwise DMA writes to same address)
-6. Are cache coherence operations needed? (Cortex-M7, A-series)
-
----
-
-## Quick Reference
-
-| Problem | First check | Key debug technique |
-|---|---|---|
-| GPIO not toggling | Peripheral clock enabled? | Toggle in debugger, check register view |
-| UART garbage | Baud rate calculation | Send 0x55, measure bit width on scope |
-| Interrupt not firing | NVIC enabled? ISR name correct? | Set breakpoint in default handler |
-| Watchdog reset loop | Timeout vs init time | Disable watchdog in debug config |
-| DMA wrong data | Stream/channel mapping | Compare DMA registers vs reference manual |
-| SPI wrong data | Clock polarity/phase (CPOL/CPHA) | Capture on logic analyzer |
-| I2C NAK | Pull-up resistors present? | Check with scope for proper voltage levels |
+## 8. A peripheral is alive only until another subsystem starts
+- **Issue:** Enabling a bus, timer, sensor, or radio changes the peripheral's clock, load, or GPIO state.
+- **Debug:** Compare register maps and pin-state snapshots before and after each subsystem enable. Add one subsystem at a time and observe clock, reset, and power-enable events. A change isolated to one enable sequence identifies configuration ownership; unchanged registers with electrical disturbance identify the board or supply.
+- **Cause:** Two modules share clock/reset/pin/power ownership, or startup order leaves one subsystem overriding configuration.
+- **Fix:** Make one owner configure and document each shared resource, enforce reset/clock/pin sequence, and reapply only at the known lifecycle boundary.
+- **Prevent:** Add subsystem-order tests and conflict checks for clocks, pins, bus resources, and power domains.
