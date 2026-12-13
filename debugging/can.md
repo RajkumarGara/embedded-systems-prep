@@ -8,7 +8,7 @@
 - **Prevent:** Validate node participation and bitrate with an oscilloscope or bus-analyzer fixture.
 
 ## 2. Bus is in bus-off or high error state
-- **Issue:** Controller stops transmitting after many errors.
+- **Issue:** The controller enters error-passive or bus-off state and stops transmitting after its transmit error counter exceeds the protocol limit.
 - **Debug:** Read TEC/REC, error passive/bus-off flags, error frames, and time of first fault.
 - **Cause:** Wiring, sample point, ACK, mismatch, or repeated collisions are generating the error counters.
 - **Fix:** Fix physical or configuration faults, then reinitialize and rate-limit recovery; do not merely clear bus-off.
@@ -22,7 +22,7 @@
 - **Prevent:** Load-test with worst-case traffic and monitor queue and overrun counters.
 
 ## 4. Valid data contains wrong fields or DLC
-- **Issue:** One node interprets another node's payload differently.
+- **Issue:** A frame is received without bus errors, but sender and receiver decode its identifier, payload fields, or data length differently.
 - **Debug:** Capture raw IDs, DLC, bytes, and endianness alongside sender/receiver definitions.
 - **Cause:** Message schema, packing, or endianness/version mismatch is decoding the payload incorrectly.
 - **Fix:** Use a shared CAN database/schema and explicit range/signal conversion checks.
@@ -48,3 +48,24 @@
 - **Cause:** Local termination, ground shift, stub/cable impedance, or transceiver supply fault dominates; controller bitrate mismatch affects all nodes on that segment.
 - **Fix:** Repair termination/cable/transceiver/ground and configure one verified bitrate/sample point across all nodes.
 - **Prevent:** Capture bus margin and error-counter baselines with the production harness and temperature/voltage corners.
+
+## 8. Expected CAN identifiers never reach the application
+- **Issue:** The controller sees bus activity, but software reports no message for one or more identifiers.
+- **Debug:** Temporarily capture all frames, then compare the raw identifier, standard-versus-extended format, mask, and filter-bank assignment with the configured acceptance filters. Check hardware FIFO-overrun flags before blaming the application parser.
+- **Cause:** A filter mask or identifier format excludes the expected frame, the filter is assigned to the wrong FIFO, or receive processing is not draining that FIFO.
+- **Fix:** Correct the identifier format and filter mask, route the filter to the intended FIFO, and drain messages until the FIFO is empty in a bounded service routine.
+- **Prevent:** Include filter boundary cases and standard/extended identifier tests in driver tests, and expose FIFO overrun counters in diagnostics.
+
+## 9. CAN FD frames fail while classic CAN traffic works
+- **Issue:** Classic frames pass, but longer payloads or higher-speed data phases produce errors or are silently rejected.
+- **Debug:** Compare FD enablement, bit-rate switching (BRS), nominal and data-phase timing, transceiver capability, and payload length at every node. Use a bus analyzer to identify whether failure begins at arbitration or only after the rate switch.
+- **Cause:** At least one controller or transceiver lacks FD support, or the data-phase timing and sample points are not compatible across nodes.
+- **Fix:** Enable FD consistently, calculate both timing phases from the actual clock, and verify every transceiver and network segment supports the selected data rate.
+- **Prevent:** Test classic and FD traffic separately across all node combinations and production harness lengths before enabling BRS in the field.
+
+## 10. High-priority CAN messages are delayed by lower-priority traffic
+- **Issue:** Control messages miss deadlines during heavy bus load even though no frames are lost and error counters remain low.
+- **Debug:** Measure bus utilization and timestamp enqueue, arbitration, and receive events for each identifier. Check whether software queues preserve identifier priority or let a long FIFO backlog determine transmission order.
+- **Cause:** The bus is near saturation, message periods are poorly scheduled, or the controller's transmit queue prevents the highest-priority identifier from arbitrating promptly.
+- **Fix:** Recalculate worst-case bus load, reduce or phase noncritical traffic, and configure transmit scheduling so urgent identifiers can enter arbitration without waiting behind low-priority frames.
+- **Prevent:** Verify worst-case response times under peak traffic and reserve explicit bandwidth for deadline-critical messages.

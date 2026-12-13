@@ -8,7 +8,7 @@
 - **Prevent:** Freeze clock configuration and test generated output frequencies at boot.
 
 ## 2. System starts without PLL lock
-- **Issue:** Intermittent boot or unstable timing after reset.
+- **Issue:** Startup sometimes continues before the PLL is ready, causing boot failures or peripherals to run at the fallback frequency.
 - **Debug:** Read lock and status flags during startup and scope reset-to-lock timing.
 - **Cause:** PLL feedback/divider is invalid, crystal is unstable, or code starts peripherals before lock.
 - **Fix:** Wait for lock or ready status and fallback to a safe clock before downstream initialization.
@@ -48,3 +48,24 @@
 - **Cause:** Board revision uses a different oscillator, divider, strap, or pinmux, while firmware assumes a single hardware option.
 - **Fix:** Detect installed clock hardware or add an explicit board-variant clock table and pin/strap configuration.
 - **Prevent:** Add oscillator/strap variants to bring-up fixtures and verify clock identity in manufacturing test.
+
+## 8. CPU runs too fast for flash or the selected voltage range
+- **Issue:** Firmware boots at a low frequency but faults, reads invalid instructions, or behaves intermittently after switching to a higher clock.
+- **Debug:** Record the CPU frequency, supply voltage, flash wait-state setting, and voltage-scaling state at the transition. Compare the configured wait states and operating range with the MCU datasheet for that exact frequency and voltage.
+- **Cause:** The clock is raised before flash latency or voltage scaling is configured, or the requested frequency exceeds the board's supply and silicon limits.
+- **Fix:** Set voltage scaling and flash latency before increasing frequency, switch clocks in the documented order, and fall back to a safe source if readiness checks fail.
+- **Prevent:** Test every supported frequency/voltage combination and assert that the flash and power settings are valid before enabling the faster clock.
+
+## 9. Clock security fallback silently changes peripheral timing
+- **Issue:** The system remains running after an oscillator fault, but serial links, timers, or sampling rates become incorrect.
+- **Debug:** Inspect clock-security and oscillator-failure flags, identify the active system and peripheral sources after the event, and measure output periods against the expected fallback clock.
+- **Cause:** The MCU correctly switches to a backup source, but firmware continues using divider values calculated for the failed oscillator.
+- **Fix:** Handle the clock-failure event, recalculate dependent peripheral settings from the active source, and move critical functions to a defined safe state if timing cannot be maintained.
+- **Prevent:** Inject oscillator failure where supported and verify the fallback path reports the event and restores or disables every clock-dependent function.
+
+## 10. A clock output or oscillator stops only under load
+- **Issue:** The board runs normally in a simple test but loses clock stability when peripherals, radios, or high-current loads become active.
+- **Debug:** Probe the oscillator and supply during load transitions; check ready status, crystal drive, grounding, and switching noise. Correlation with load rather than average frequency suggests supply or layout margin.
+- **Cause:** Supply droop, coupling, poor crystal layout/load, or excessive oscillator loading reduces startup or run-time margin.
+- **Fix:** Correct the supply or layout issue, use the specified crystal/load network, and add a bounded readiness/fallback sequence before clock-dependent initialization.
+- **Prevent:** Qualify oscillator startup and stability while switching worst-case loads across voltage and temperature corners.

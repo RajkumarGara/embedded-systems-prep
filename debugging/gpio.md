@@ -48,3 +48,24 @@
 - **Cause:** Cable impedance, leakage, loading, termination, or ESD/EMI shifts the pin away from input thresholds or output margin.
 - **Fix:** Adjust termination, series resistance, buffers, threshold/Pull configuration, or cable/shielding and clamp external transients.
 - **Prevent:** Qualify GPIO with production harnesses and connectors plus worst-load, long-cable, and enclosure tests.
+
+## 8. Open-drain output never reaches a logic high
+- **Issue:** The output can pull low, but the external receiver sees a slow or incomplete rising edge.
+- **Debug:** Measure rise time and high voltage at the far end of the net; check pull-up value, bus capacitance, leakage, and every device that can hold the line low.
+- **Cause:** The pull-up is missing or too weak for the total capacitance, voltage domains are incompatible, or another participant is still asserting low.
+- **Fix:** Select a pull-up and level-shifting arrangement that meets rise-time and sink-current limits, and ensure all devices release the line when idle.
+- **Prevent:** Calculate rise-time margin and test the complete bus with maximum cable/load capacitance and every device state.
+
+## 9. GPIO output level is correct unloaded but collapses under load
+- **Issue:** A pin toggles correctly on a logic analyzer but cannot drive the attached input or load reliably.
+- **Debug:** Measure high and low levels at the load while varying current; compare pin current, voltage drop, and temperature with the MCU's absolute and recommended drive limits.
+- **Cause:** The load exceeds the GPIO's source/sink capability, a pull resistor is too strong, or an external driver is contending with the pin.
+- **Fix:** Reduce the load or add a transistor, buffer, or driver sized for the required current; do not treat the absolute maximum rating as a normal operating target.
+- **Prevent:** Include worst-case load and voltage measurements in pin-level design review and production validation.
+
+## 10. GPIO input reads the opposite state from the external signal
+- **Issue:** The pin voltage is physically high but firmware reads low, or state changes only after selecting a peripheral function.
+- **Debug:** Read the input data register and pin configuration while checking mode, alternate-function selection, inversion, pull, and pad input enable against the package pin.
+- **Cause:** Firmware reads the wrong port/pin, the pad input path is disabled or assigned to another function, or board-level inversion changes the logical meaning.
+- **Fix:** Correct pin mapping and mode, enable the input path, and define active-low or inverted logic once at the hardware abstraction boundary.
+- **Prevent:** Maintain a schematic-to-firmware pin map and test asserted/deasserted levels at the physical connector.

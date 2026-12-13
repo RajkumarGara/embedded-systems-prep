@@ -48,3 +48,24 @@
 - **Cause:** Optimized code has no stable source line, flash cache or remap hides writes, or breakpoint space conflicts with protection/read-only regions.
 - **Fix:** Use hardware watchpoints and symbol/address mapping for release builds; flush/remap caches and validate the patch location.
 - **Prevent:** Qualify probe features against all build profiles and flash/execute partitions in automated target benches.
+
+## 8. Target is visible only when connected under reset
+- **Issue:** Normal attach fails or loses the connection during boot, but the probe can halt the core when reset is held.
+- **Debug:** Compare reset timing, boot-stage duration, target voltage, SWD/JTAG clock, and security configuration; attempt a slower connect-under-reset sequence before changing firmware.
+- **Cause:** Firmware quickly disables or repurposes debug pins, enters a low-power state, or crashes before the probe can attach.
+- **Fix:** Use the supported connect-under-reset recovery procedure, restore debug pin access only through authorized mechanisms, and correct the early boot fault or pin configuration.
+- **Prevent:** Keep a documented recovery path and verify attach both during normal boot and with reset held on production-like units.
+
+## 9. Debugger single-step changes timing-sensitive behavior
+- **Issue:** A race or timeout disappears when stepping, but returns during free-running execution.
+- **Debug:** Compare free-run and halted timing with trace or hardware timestamps; inspect whether peripherals, watchdogs, and other cores continue while the CPU is stopped.
+- **Cause:** Breakpoints and single-step alter scheduling and peripheral timing, or only one core is halted while another continues to access shared state.
+- **Fix:** Use nonintrusive trace, watchpoints, or GPIO timing probes for timing-sensitive faults, and configure multicore halt behavior deliberately.
+- **Prevent:** Include a free-running reproduction path in debug procedures and test probe halt behavior against watchdog and peripheral requirements.
+
+## 10. Probe cannot program a signed or locked production image
+- **Issue:** Development firmware programs normally, but production units reject erase, attach, or debug access.
+- **Debug:** Check the documented lifecycle state, authenticated-debug policy, image signature, option bytes, and exact probe error without attempting to bypass protection.
+- **Cause:** Production security policy intentionally restricts debug access, or the image and provisioning state do not match the authorized programming process.
+- **Fix:** Use the approved authenticated service or recovery procedure and correctly signed image; do not weaken security fuses or erase protected data as a diagnostic shortcut.
+- **Prevent:** Validate the signed production programming and authorized service workflow on representative devices before manufacturing release.

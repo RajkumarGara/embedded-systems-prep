@@ -48,3 +48,24 @@
 - **Cause:** Pulse droop, connector resistance, or reset-release delay leaves too little transient margin despite a compliant steady-state measurement.
 - **Fix:** Improve decoupling and rail impedance, tune brownout monitoring/hold-up, and stagger load startup or assert reset hold-up.
 - **Prevent:** Add load-transient, cable-impedance, temperature, and minimum-battery qualification to brownout regression tests.
+
+## 8. Brownout detector chatters near its threshold
+- **Issue:** The processor repeatedly enters and exits reset or a low-voltage handler while the supply hovers near the configured trip point.
+- **Debug:** Capture the rail and reset/BOR signal together, then compare the falling and rising thresholds, hysteresis, and recovery delay with the measured rail ripple.
+- **Cause:** Ripple or load-induced droop crosses a threshold with insufficient hysteresis, or firmware reacts to every ADC sample without filtering transient noise.
+- **Fix:** Correct the supply transient first, then configure a datasheet-compliant threshold and recovery margin; add bounded filtering to warnings without delaying hardware reset protection.
+- **Prevent:** Sweep input voltage slowly and apply fast load steps to verify one clean trip and one stable recovery rather than repeated threshold crossings.
+
+## 9. Brownout warning arrives too late to save persistent data
+- **Issue:** A low-voltage warning is recorded, but flash writes or critical shutdown work are interrupted before completion.
+- **Debug:** Measure warning-to-reset time under the fastest expected rail collapse and compare it with worst-case flash erase/write and shutdown duration.
+- **Cause:** The warning threshold is too close to the minimum operating voltage, hold-up energy is insufficient, or the handler performs more work than the available time permits.
+- **Fix:** Raise the warning point with margin, reserve sufficient hold-up, and keep the brownout path to bounded actions such as stopping new writes and committing only a small validated record.
+- **Prevent:** Test abrupt source removal at multiple loads and verify recovery from an interrupted write using the actual production storage.
+
+## 10. Brownout reset is misreported as a watchdog or software reset
+- **Issue:** Field telemetry attributes resets to firmware even though events cluster around load peaks or a weak battery.
+- **Debug:** Read and preserve hardware reset-cause flags before startup code clears them; correlate reset timestamps with rail telemetry, load state, and watchdog history.
+- **Cause:** Reset flags are overwritten or cleared too early, or multiple reset sources are collapsed into one generic reboot reason.
+- **Fix:** Capture all latched causes at the earliest startup point and store a versioned reset record before initializing subsystems that may clear the flags.
+- **Prevent:** Inject brownout, watchdog, external reset, and software reset separately and verify telemetry distinguishes each source, including combined causes.

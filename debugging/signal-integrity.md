@@ -48,3 +48,24 @@
 - **Cause:** Ground bounce, supply droop, coupled switching noise, or timing-cross-domain interference exceeds the link margin.
 - **Fix:** Increase supply and ground margin, isolate noisy domains, adjust shielding/route/clock timing, or add link retries with bounded latency.
 - **Prevent:** Stress link receive/transmit together with every adjacent switching load and worst supply/temperature profile.
+
+## 8. A clock has excessive jitter even though its average frequency is correct
+- **Issue:** A clock counter or average-frequency measurement is in tolerance, but downstream interfaces show intermittent setup/hold errors or link retraining.
+- **Debug:** Measure cycle-to-cycle and period jitter at the receiver under realistic load; correlate the spectrum with PLL reference, supply ripple, and nearby switching activity.
+- **Cause:** Reference noise, PLL configuration, supply modulation, or coupling raises short-term jitter that an average frequency reading cannot reveal.
+- **Fix:** Correct the clock source/PLL and supply isolation, reduce coupling, and verify jitter against the receiver's timing budget rather than frequency alone.
+- **Prevent:** Specify and measure jitter at the receiver pin across voltage, temperature, and concurrent switching modes.
+
+## 9. Crosstalk creates errors only when neighboring nets switch together
+- **Issue:** A bus or control line passes isolated toggling tests but glitches when adjacent high-speed or high-current signals are active.
+- **Debug:** Probe aggressor and victim together at the receiving pin; vary edge rate and relative switching phase while checking spacing, reference plane, and termination.
+- **Cause:** Excessive capacitive/inductive coupling, parallel routing, or a discontinuous return path injects a transient across the receiver threshold.
+- **Fix:** Increase spacing or layer separation, improve return-path continuity, adjust edge rate, or add appropriate termination/filtering after confirming timing margin.
+- **Prevent:** Run simultaneous-aggressor tests on critical nets and include crosstalk limits in layout review and signal-integrity qualification.
+
+## 10. Signal quality changes after probe attachment or measurement
+- **Issue:** A bus fails only while being measured, or the waveform appears cleaner with a different probe setup.
+- **Debug:** Compare passive high-impedance and active probes, probe ground length, bandwidth, and placement; observe the same node with a low-loading method.
+- **Cause:** Probe capacitance or a long ground lead changes the edge/return path, creating or hiding ringing and threshold crossings.
+- **Fix:** Use a suitable low-capacitance probe and short ground connection or a differential probe, then repeat measurements at the receiver without altering the intended termination.
+- **Prevent:** Document probe loading and measurement points for high-speed validation and verify that the measurement setup does not consume the available margin.

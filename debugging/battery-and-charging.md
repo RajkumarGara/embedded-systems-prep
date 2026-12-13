@@ -48,3 +48,24 @@
 - **Cause:** Charger reinitialization, gauge SOC, and fuel-integrator state are restored separately, or stale fault state is not cleared.
 - **Fix:** Reconcile status after re-enable, reset or reload the gauge only in a documented recovery path, and require stable voltage before resuming full charge.
 - **Prevent:** Test hot-plug, brownout, fault-clear, and repeated charge start/stop sequences from all operating states.
+
+## 8. Battery percentage drops sharply when a load turns on
+- **Issue:** State of charge appears healthy at rest but falls rapidly under a burst load and may recover when the load stops.
+- **Debug:** Record pack voltage, current, temperature, and gauge state at the battery terminals during the load step; compare instantaneous voltage sag with rested voltage and the gauge's impedance estimate.
+- **Cause:** A high-resistance or aged cell, weak connector, or inaccurate impedance model exaggerates load-related voltage sag and causes an early low-battery estimate.
+- **Fix:** Repair the current path or replace an out-of-spec battery, then recalibrate the gauge using the approved chemistry and capacity procedure rather than masking the sag with a lower cutoff.
+- **Prevent:** Test end-of-life battery impedance at temperature and verify both load-step voltage and reported state of charge against a controlled profile.
+
+## 9. Battery temperature reading does not match the cell during charging
+- **Issue:** Charging throttles too early or continues when the battery is already outside its allowed temperature range.
+- **Debug:** Compare the thermistor reading with a calibrated probe attached to the cell through charge and discharge cycles; inspect sensor placement, ADC conversion, and thermal lag.
+- **Cause:** The thermistor is poorly coupled to the cell, its resistance table or wiring is wrong, or charger decisions use enclosure temperature instead of cell temperature.
+- **Fix:** Correct thermistor placement and conversion, validate open/short detection, and inhibit charging when the cell temperature cannot be trusted.
+- **Prevent:** Verify charge limits with a calibrated cell-temperature reference during cold start, self-heating, and high-current operation.
+
+## 10. Battery never reaches full charge despite a stable adapter
+- **Issue:** The charger remains in precharge or constant-current mode, or terminates early, even though input power is sufficient.
+- **Debug:** Trend cell voltage, charge current, termination current, timer, temperature, and charger state bits until termination; compare measurements at the cell and charger sense pins.
+- **Cause:** A weak cell, voltage-sense drop, incorrect termination setting, safety timer, or balancing activity is preventing the expected transition to charge-complete.
+- **Fix:** Identify whether the limiting condition is cell health, sense wiring, configuration, or balancing, then correct that condition and confirm the charger follows the documented termination criteria.
+- **Prevent:** Factory-test charge completion and safety-timer behavior using known-good and fault-injected battery packs.

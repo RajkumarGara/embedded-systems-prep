@@ -15,7 +15,7 @@
 - **Prevent:** Validate DT resources with pinmux and interrupt tools against schematic maps.
 
 ## 3. DT change has no effect
-- **Issue:** Running system shows old properties or nodes.
+- **Issue:** The edited DTS contains the expected property, but the running kernel still exposes the old node, value, or device behavior.
 - **Debug:** Compare installed DTB, kernel DTB path/boot argument, hardware revision, and overlays.
 - **Cause:** Wrong artifact, bootloader handoff, overlay merge, or firmware overwrites the active DT.
 - **Fix:** Install/load the correct DTB or overlay in the boot path and verify by reading /proc/device-tree or /sys/firmware.
@@ -48,3 +48,24 @@
 - **Cause:** Overlay application/removal is out of order or a base/overlay property is reapplied incompletely during resume or unbind.
 - **Fix:** Use deterministic overlay order and dependency-safe apply/remove sequences; reapply only when live runtime state matches the intended DT.
 - **Prevent:** Regression-test overlays across boot, suspend/resume, hotplug, and module unload/load sequences.
+
+## 8. Device probes but uses the wrong GPIO polarity or interrupt trigger
+- **Issue:** A driver binds successfully, yet reset, enable, or interrupt behavior is inverted or never changes as expected.
+- **Debug:** Compare the binding's active-low/active-high properties and interrupt specifier with the schematic and the physical pin waveform; inspect the resolved live tree rather than only the source DTS.
+- **Cause:** GPIO polarity or interrupt trigger flags are encoded incorrectly, or a board revision wires the signal differently from the assumed binding.
+- **Fix:** Correct the binding-compliant specifier and board-specific description, then verify the driver requests and observes the expected logical state.
+- **Prevent:** Check polarity and trigger behavior against schematic truth tables during board bring-up for each hardware revision.
+
+## 9. Driver defers probe indefinitely because a referenced provider is missing
+- **Issue:** The device appears as deferred repeatedly, but no final probe error identifies the missing resource.
+- **Debug:** Inspect deferred-probe lists and logs, then resolve each phandle for clocks, regulators, GPIOs, pinctrl, and power domains against enabled provider nodes.
+- **Cause:** A provider node is disabled, misspelled, absent from the loaded DT, or its driver cannot bind, leaving the consumer's dependency unsatisfied.
+- **Fix:** Enable and correctly describe the provider or remove an invalid dependency only when the hardware truly lacks it; confirm provider readiness before consumer probe.
+- **Prevent:** Add a boot check for unresolved deferred probes and validate phandle/provider closure in every board DT build.
+
+## 10. Board-specific DT changes break a previously working board
+- **Issue:** A shared kernel or DTS update fixes one board variant but changes pin, regulator, or device behavior on another.
+- **Debug:** Compare board-compatible matching, overlay selection, resolved node properties, and hardware revision identification for both images.
+- **Cause:** A generic compatible or shared include applies variant-specific resources too broadly, or boot firmware selects the wrong board description.
+- **Fix:** Separate variant-specific properties behind precise compatible matching or overlays and verify the selected tree from hardware identity.
+- **Prevent:** Boot-test every supported revision against its resolved DT and keep board resource differences in reviewable variant data.

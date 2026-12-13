@@ -8,7 +8,7 @@
 - **Prevent:** Add PHY register/link checks to startup and board bring-up tests.
 
 ## 2. Link is up but packets are lost
-- **Issue:** Ping or application traffic has errors or stalls.
+- **Issue:** Carrier remains up, but packet counters show drops, retransmissions, or stalls during ping or application traffic.
 - **Debug:** Compare link counters, PHY counters, MAC counters, cable test, speed/duplex, and socket/driver logs.
 - **Cause:** Duplex mismatch, bad cable/connector, queue/ring overflow, or checksum/offload defects are dropping frames.
 - **Fix:** Match duplex and speed, replace cable, tune rings, and verify or disable offload in a controlled test.
@@ -48,3 +48,24 @@
 - **Cause:** Switch/tag or MAC filter configuration excludes frames; driver software or hardware offload can also block the wrong packets.
 - **Fix:** Match VLAN membership/tagging and multicast groups, correct MAC filters, and validate receive checksum/filter offloads.
 - **Prevent:** Test the final VLAN/multicast matrix and retain packet-capture counters for filtered frames.
+
+## 8. Ethernet link drops when the processor enters low power
+- **Issue:** Carrier disappears or traffic stops after suspend, runtime power management, or a low-power clock transition.
+- **Debug:** Record PHY link state, wake configuration, reference clock, reset, regulator, and MAC power state before suspend and immediately after resume.
+- **Cause:** The PHY loses its required clock or supply, wake-on-LAN is not configured, or the MAC resumes before the PHY link is stable.
+- **Fix:** Preserve required PHY power/clock for the selected mode and wait for link-ready before restarting queues or reporting the interface up.
+- **Prevent:** Test suspend/resume and wake traffic on each supported PHY and board variant with link and packet counters captured.
+
+## 9. Ethernet packets have bad checksums or corrupted payloads
+- **Issue:** Frames arrive but applications report checksum failures or payload corruption, often only with offload enabled.
+- **Debug:** Capture packets on both sides of the device, compare raw frames with software checksum results, and inspect descriptor status, alignment, DMA mapping, and offload flags.
+- **Cause:** Checksum offload metadata is wrong, DMA buffers are misaligned or incoherent, or the descriptor length includes padding/incorrect frame boundaries.
+- **Fix:** Correct descriptor and buffer ownership, apply DMA synchronization, and isolate the offload path with a controlled software-checksum test.
+- **Prevent:** Run patterned traffic with offload both enabled and disabled under load and compare wire captures with application data.
+
+## 10. Ethernet works at one speed but fails at another
+- **Issue:** The link negotiates successfully, but packet loss or errors rise at gigabit or a specific speed/duplex mode.
+- **Debug:** Compare PHY counters and cable diagnostics at each speed; inspect pair routing, magnetics, termination, reference clock, and MAC interface timing.
+- **Cause:** Cable or magnetics margin, board routing, clock/interface timing, or forced speed/duplex settings are inadequate for the faster mode.
+- **Fix:** Restore correct auto-negotiation and interface timing, repair the physical path, and limit speed only as a documented fallback until the margin issue is fixed.
+- **Prevent:** Qualify every supported speed with production cables and PHY diagnostics across temperature and supply corners.

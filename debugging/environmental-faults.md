@@ -12,7 +12,7 @@
 - **Debug:** Inspect cleanliness, coatings, connectors, leakage paths, and insulation resistance under humidity.
 - **Cause:** Dendrites, flux residue, condensation, or contamination create unintended paths.
 - **Fix:** Clean to an approved process, restore coating/conformal protection, and isolate or replace damaged parts.
-- **Prevent:** Control assembly cleanliness and qualification humidity/coating tests.
+- **Prevent:** Control assembly cleanliness and qualify coatings under humidity, condensation, and contamination exposure.
 
 ## 3. Vibration loosens or damages operation
 - **Issue:** Intermittent contacts or cracks correlate with motion or impact.
@@ -48,3 +48,24 @@
 - **Cause:** Differential expansion, cold solder, cracked via/barrel, or connector fatigue opens or marginalizes the connection.
 - **Fix:** Repair/reflow or replace the defective assembly and correct material, strain-relief, or solder design margins.
 - **Prevent:** Use combined thermal-cycle and vibration qualification with continuity or in-circuit diagnostics.
+
+## 8. ESD or nearby switching equipment causes resets or corrupted data
+- **Issue:** The device resets or reports communication faults during contact discharge, cable handling, or operation near motors and switching loads.
+- **Debug:** Correlate fault time with external discharge or switching events, capture reset and error counters, and inspect current return paths and protection-device placement.
+- **Cause:** Transient energy couples through exposed I/O, enclosure seams, or cable shields and exceeds the board's protection or grounding margin.
+- **Fix:** Improve the discharge path and connector/enclosure bonding, place correctly rated protection at the interface, and filter only after identifying the coupled path.
+- **Prevent:** Perform applicable ESD and transient-immunity tests on the final enclosure with all production cables attached.
+
+## 9. Condensation creates a temporary fault that disappears after drying
+- **Issue:** A device fails after cold storage or rapid temperature change, then recovers without repair once it warms or dries.
+- **Debug:** Log internal dew point and humidity, inspect high-impedance nets and connectors immediately after exposure, and reproduce with the specified temperature transition.
+- **Cause:** Moisture condenses on surfaces or inside the enclosure and creates leakage paths before the assembly reaches ambient equilibrium.
+- **Fix:** Improve sealing, drainage, conformal protection, or controlled ventilation while avoiding trapped moisture and preserving safe pressure equalization.
+- **Prevent:** Test temperature transitions with humidity present and confirm internal surfaces remain above the dew point or recover within the allowed time.
+
+## 10. Environmental failures cluster by installation site rather than product revision
+- **Issue:** Multiple units fail only at one location or installation despite passing factory and laboratory qualification.
+- **Debug:** Compare site temperature, vibration, supply quality, grounding, cable routing, nearby transmitters, and failure timing with a control installation.
+- **Cause:** A site-specific external stressor such as conducted noise, poor grounding, airflow restriction, or mounting resonance is outside the tested environment.
+- **Fix:** Correct the installation or add a validated filter, mount, grounding, or thermal change based on measured evidence.
+- **Prevent:** Include representative site surveys and worst-case installation configurations in deployment qualification and field monitoring.

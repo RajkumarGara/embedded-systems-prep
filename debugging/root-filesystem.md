@@ -1,7 +1,7 @@
 # Root Filesystem
 
 ## 1. Root mount fails
-- **Issue:** Kernel enters recovery or services cannot find /.
+- **Issue:** The kernel cannot mount the configured root device, or userspace starts without the expected files and enters recovery.
 - **Debug:** Read kernel/storage logs, boot arguments, partition UUID/LABEL, mount options, and filesystem device state.
 - **Cause:** Wrong device/partition, storage timing, corruption, or filesystem/driver mismatch prevents mount.
 - **Fix:** Correct boot/mount identity, wait for storage readiness, repair or restore a valid filesystem.
@@ -15,14 +15,14 @@
 - **Prevent:** Reserve filesystem headroom and alert on health/space thresholds.
 
 ## 3. Boot alternates between old and new root
-- **Issue:** Services/configuration differ across otherwise identical boots.
+- **Issue:** Otherwise identical boots load different root partitions, so service versions or configuration unexpectedly change between restarts.
 - **Debug:** Compare UUID/LABEL, partition selection, boot arguments, overlay state, and mount result.
 - **Cause:** Ambiguous device naming or fallback/overlay selection is changing the active root.
 - **Fix:** Use stable identity and deterministic partition selection; remove stale fallbacks.
 - **Prevent:** Validate root selection and update rollback in every boot test.
 
 ## 4. System loses logs or configuration during reboot
-- **Issue:** Files disappear or remain only until reboot.
+- **Issue:** A file appears writable during runtime but is missing or reverted after reboot because it was not stored durably.
 - **Debug:** Check mount/overlay, filesystem sync, power-loss timing, and storage write logs.
 - **Cause:** Data was not synced/committed, landed in volatile/overlay storage, or startup overwrote it.
 - **Fix:** Place durable data in the intended persistent volume and sync only when required.
@@ -48,3 +48,24 @@
 - **Cause:** Partition/resize changes do not match filesystem geometry or remount while mounted leaves a live inconsistency.
 - **Fix:** Quiesce data, back up, resize offline or through the supported online path, and remount only after a clean/valid state is confirmed.
 - **Prevent:** Test resize/update paths in a disposable image and require post-mount metadata and health verification.
+
+## 8. Root filesystem mounts but init cannot start
+- **Issue:** The kernel mounts the expected root device, then reports that the init process is missing, not executable, or has an unavailable interpreter.
+- **Debug:** Check the selected root path, `/sbin/init` target and permissions, executable architecture, dynamic loader, and required shared libraries from a recovery shell.
+- **Cause:** The root image is incomplete, the init symlink or execute permissions are wrong, or the executable/loader does not match the target architecture.
+- **Fix:** Restore a compatible init and its runtime dependencies, ensure the root mount is executable where required, and validate the image before activation.
+- **Prevent:** Boot-test the exact production root image in an emulator or target and verify init plus critical libraries during image construction.
+
+## 9. Application fails because a required mount is missing or late
+- **Issue:** The OS reaches userspace, but services fail to read configuration or write data until a manual remount or restart.
+- **Debug:** Inspect mount units/order, filesystem UUIDs, mount timeouts, service dependencies, and the actual path's backing device at service start.
+- **Cause:** A service starts before its required filesystem is mounted, or an optional/missing device is treated as a valid empty directory on the root filesystem.
+- **Fix:** Declare explicit mount dependencies and bounded device waits, then fail or enter a defined degraded mode if persistent storage is unavailable.
+- **Prevent:** Boot-test with slow, missing, and renamed storage and verify services never write persistent state to an unintended root path.
+
+## 10. Filesystem reports corruption after an unclean shutdown
+- **Issue:** The next boot replays or repairs metadata, loses recent files, or refuses to mount after power loss.
+- **Debug:** Capture storage health, filesystem errors, journal state, write-cache behavior, and shutdown timing; reproduce by removing power during controlled writes.
+- **Cause:** Writes were not made durable before power removal, the storage device misreports completion, or the filesystem/device combination lacks the assumed power-loss guarantees.
+- **Fix:** Use supported flush/barrier semantics, protect critical writes with transactional records, and replace failing storage rather than repeatedly forcing a mount.
+- **Prevent:** Perform power-cut testing during writes and verify both filesystem integrity and application-level data recovery on the production medium.
