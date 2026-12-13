@@ -32,7 +32,7 @@ Core embedded systems notes with enough depth for both study and practical refer
 | # | File | What's Inside |
 |---|---|---|
 | 11 | [embedded-specific.md](embedded-specific.md) | Ring buffers, watchdog use, fixed-point arithmetic, weak symbols, noinit sections, atomics |
-| 12 | [Debugging guide](debugging/README.md) | Failure-domain guide index for power, clocks, protocols, memory, concurrency, firmware, peripherals, sensors, Linux, and hardware |
+| 12 | [Debugging guide](../debugging/README.md) | Failure-domain guide index for power, clocks, protocols, memory, concurrency, firmware, peripherals, sensors, Linux, and hardware |
 
 ## Recommended Order
 

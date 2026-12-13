@@ -1,14 +1,14 @@
 # embedded-systems-prep
 
-Comprehensive embedded systems preparation — C core concepts, C++ interview notes, data structures & algorithms, operating systems, embedded drivers, embedded Linux, system design, and more.
+Embedded systems preparation notes covering C and C++, firmware concepts and drivers, embedded Linux, interview material, and practical debugging.
 
 The repo keeps language references split by focus: `c_core/` for C fundamentals and `cpp_core/` for C++ interview-oriented notes and STL references.
 
-At the systems level, the material is organized as three execution environments:
+At the systems level, the material is organized around firmware, embedded Linux, and cross-cutting troubleshooting:
 
-- Bare-metal: `embedded_concepts/` and `embedded_drivers/`
-- RTOS: shared theory in `operating_systems/`, embedded-facing notes can grow under `embedded_concepts/` or a future dedicated RTOS section
-- Embedded Linux: `embedded_linux/` as a knowledge base for boot, BSP, device tree, kernel, drivers, rootfs, user space, and debugging
+- Firmware: `embedded_concepts/` and `device_drivers/`
+- Embedded Linux: `embedded_linux/` for boot, BSP, device tree, kernel, drivers, rootfs, user space, and debugging
+- Troubleshooting: `debugging/` for embedded failure analysis and scenario guides
 
 ## Repository Structure
 
@@ -16,27 +16,10 @@ At the systems level, the material is organized as three execution environments:
 embedded-systems-prep/
 ├── c_core/                     # Flat reference docs for C fundamentals and low-level language topics
 ├── cpp_core/                   # C++ notes for OA/interview prep, STL, and language-specific refreshers
-├── data_structures_algorithms/ # DSA implementations in C
-├── operating_systems/          # Processes, threads, synchronization, scheduling
+├── debugging/                  # Embedded troubleshooting guides and debugging scenarios
 ├── embedded_linux/             # Embedded Linux knowledge base for boot, BSP, kernel, drivers, rootfs, userspace, and troubleshooting
-├── embedded_drivers/           # UART, I2C, SPI, CAN, GPIO, ADC, PWM, timers, interrupts
+├── device_drivers/             # UART, I2C, SPI, CAN, GPIO, ADC, PWM, timers, interrupts
 ├── embedded_concepts/          # Boot flow, memory maps, registers, endianness, volatile/const, linker scripts
-├── interview_prep/             # Tricky C questions, MCQs, debugging cases
+├── interview_prep/             # Tricky C questions, MCQs, and notes
 └── README.md
-```
-
-## Build
-
-Run all commands from the repository root:
-
-```sh
-make        # build
-make run    # run the default program
-make clean  # clean build artifacts
-```
-
-Run a specific program:
-
-```sh
-make run-one PROGRAM=data_structures_algorithms/data_structures/array_adt
 ```
