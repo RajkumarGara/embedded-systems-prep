@@ -46,7 +46,7 @@ void watchdog_feed(void) {
 }
 ```
 
-Pattern: initialize once, then feed it from a healthy main loop or monitored task path. For reset-debug context, see [embedded-systems-mcqs.md](../interview_prep/mcqs/embedded-systems-mcqs.md) and [peripheral-timing-bugs.md](../interview_prep/debugging_cases/peripheral-timing-bugs.md).
+Pattern: initialize once, then feed it from a healthy main loop or monitored task path. For reset-debug context, see [embedded-systems-mcqs.md](../interview_prep/mcqs/embedded-systems-mcqs.md) and [peripheral-timing-bugs.md](../debugging/peripheral-timing-bugs.md).
 
 ---
 

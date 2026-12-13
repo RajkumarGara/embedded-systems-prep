@@ -240,4 +240,4 @@ Build PWM on top of timer primitives.
 
 ## Goal
 
-If implemented in this order, `embedded_drivers/` becomes a small embedded platform rather than a collection of unrelated peripherals: reusable, testable, and easy to extend toward CMSIS, RTOS hooks, and more advanced driver models.
+If implemented in this order, `device_drivers/` becomes a small embedded platform rather than a collection of unrelated peripherals: reusable, testable, and easy to extend toward CMSIS, RTOS hooks, and more advanced driver models.

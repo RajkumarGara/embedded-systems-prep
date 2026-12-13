@@ -79,3 +79,8 @@ Each issue is written as: `Issue` -> `Debug` -> `Cause` -> `Fix` -> `Prevent`.
 - [Debug probe issues](debug-probes.md)
 - [Environmental faults](environmental-faults.md)
 - [Manufacturing and production test](manufacturing-and-production-test.md)
+
+## Scenario Guides
+
+- [Peripheral and timing debugging](peripheral-timing-bugs.md)
+- [RTOS and concurrency debugging](rtos-concurrency-bugs.md)

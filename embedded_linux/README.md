@@ -64,6 +64,6 @@ If you understand these topics well and can connect them to real system behavior
 
 Keep these topics in other repo sections:
 
-- generic OS theory in `operating_systems/`
-- MCU register-level firmware and peripheral details in `embedded_concepts/` and `embedded_drivers/`
+- generic OS theory outside this embedded Linux section
+- MCU register-level firmware and peripheral details in `embedded_concepts/` and `device_drivers/`
 - standalone question banks and quiz-style notes outside this section
