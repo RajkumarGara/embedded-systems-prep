@@ -19,7 +19,7 @@
 - **Debug:** Log RSSI/SNR/retry/error, temperature/current, channel, and coexistence events.
 - **Cause:** Fading/interference, coexistence, thermal/power, or retry/backoff policy is reducing reliability.
 - **Fix:** Improve antenna/coexistence and power stability; tune retries/channel and add link-quality fallback.
-- **Prevent:** Soak-test coexistence and temperature/motion scenarios.
+- **Prevent:** Soak-test interference, coexistence traffic, motion, and temperature extremes while recording retry and link-loss rates.
 
 ## 4. RF or calibration changes after update
 - **Issue:** Radio returns to defaults or fails regional/compliance checks.
@@ -48,3 +48,24 @@
 - **Cause:** Resume/reconnect restores the wrong coexistence or antenna configuration, or a physical/cable condition changes matching and shielding.
 - **Fix:** Reinitialize coexistence and antenna settings explicitly on resume/reconnect and restore the exact production RF profile.
 - **Prevent:** Test RF interoperability across sleep/wake, cable/connector, enclosure, coexistence traffic, temperature, and region profiles.
+
+## 8. Transmit power or range changes between production units
+- **Issue:** Identical firmware produces different RSSI or link distance across units, despite using the same access point and channel.
+- **Debug:** Compare calibrated conducted power, antenna path loss, per-unit calibration records, board revision, and enclosure/antenna assembly; use a controlled RF setup rather than an uncontrolled range test alone.
+- **Cause:** Calibration data is missing or bound to the wrong unit, antenna matching varies, or assembly and enclosure tolerances change the RF path.
+- **Fix:** Restore unit-specific calibration and correct antenna or matching defects, then verify transmit power within approved regional limits.
+- **Prevent:** Measure RF output and receive sensitivity in production fixtures and correlate results with hardware and calibration identity.
+
+## 9. Radio loses packets only when the processor or another radio is busy
+- **Issue:** RF signal strength is adequate, but retries and latency rise during CPU-heavy work or simultaneous radio traffic.
+- **Debug:** Correlate packet retries, airtime/channel occupancy, coexistence grants, CPU load, interrupt latency, and shared-bus queue depth for the same interval.
+- **Cause:** Radio scheduling, host interface servicing, or coexistence signaling cannot keep pace with traffic; a high RSSI alone does not rule out airtime contention.
+- **Fix:** Service the radio interface within its latency budget, coordinate radio activity, and tune queue/retry policy based on measured airtime and priority.
+- **Prevent:** Run concurrent-radio and CPU-saturation tests with throughput, retry, and latency limits recorded.
+
+## 10. RF performance collapses when the enclosure is closed
+- **Issue:** The radio works on an open bench but has poor receive sensitivity or transmit range in the assembled product.
+- **Debug:** Compare antenna match, RSSI/sensitivity, cable loss, nearby metal or battery placement, and emissions with the final enclosure assembled.
+- **Cause:** The enclosure detunes or blocks the antenna, a cable is routed through a high-field region, or shielding and grounding differ from the qualified configuration.
+- **Fix:** Adjust antenna placement/matching and cable routing using RF measurements, and preserve the validated ground and keep-out geometry.
+- **Prevent:** Perform final RF qualification with production enclosure, battery, cables, and realistic mounting orientation.

@@ -1,7 +1,7 @@
 # Timers And PWM
 
 ## 1. PWM frequency or duty is wrong
-- **Issue:** Output period or duty differs from configuration.
+- **Issue:** The measured PWM period or high-time does not match the requested frequency and duty cycle at the output pin.
 - **Debug:** Scope output and compare timer clock, prescaler, ARR/period, compare, and channel state.
 - **Cause:** Wrong timer clock, period/arithmetic, prescaler, or channel mode is producing the value.
 - **Fix:** Set the timer from the actual clock and use verified period/duty calculations; align update mode.
@@ -12,21 +12,21 @@
 - **Debug:** Capture waveform during update and inspect preload, shadow, phase, and update order.
 - **Cause:** Register writes bypass buffer/shadow or update occurs between half/full periods.
 - **Fix:** Use preload and a single center/period update event; update frequency and duty coherently.
-- **Prevent:** Define atomic update ordering and test dynamic changes.
+- **Prevent:** Define one atomic update sequence and test duty/frequency changes at minimum and maximum operating values.
 
 ## 3. Timer interrupt/tick drifts
-- **Issue:** Periodic work is early/late or loses ticks.
+- **Issue:** A periodic timer callback runs early or late, or expected ticks disappear as load or elapsed runtime increases.
 - **Debug:** Timestamp tick/ISR and read timer clock, prescaler, counter, and missed-interrupt flags.
 - **Cause:** Clock/prescaler, stop/sleep, or overflow handling is wrong or handler is late.
 - **Fix:** Configure a verified tick source and 64-bit/rollover-aware elapsed time; defer handler work.
 - **Prevent:** Stress timer ticks under load and across sleep/reset.
 
 ## 4. Multiple channels interfere
-- **Issue:** One output changes another's period or phase.
+- **Issue:** Updating one timer channel unexpectedly changes another output's frequency, duty, phase, or edge alignment.
 - **Debug:** Record shared timer source, channel mode, preload, and gate/phase settings.
 - **Cause:** Channels share an incorrectly assumed timer or update/phase contract.
 - **Fix:** Assign independent timer instances or configure complementary/phase synchronized channels explicitly.
-- **Prevent:** Document timer/channel ownership and test endpoint combinations.
+- **Prevent:** Document shared timer-base ownership and verify every channel's period, phase, and endpoint settings together.
 
 ## 5. One PWM channel is correct but phase or complementary output is wrong
 - **Issue:** Duty/frequency is right but two-phase or high/low-side outputs overlap or invert.
@@ -48,3 +48,24 @@
 - **Cause:** Software update is performed late, shared bus/flash delays writes, or interrupt priority/starvation changes timer delivery.
 - **Fix:** Use hardware shadow/buffered updates and hardware transfer assistance where appropriate, or move from software-triggered to atomic timer updates.
 - **Prevent:** Run worst-load jitter sweeps and enforce edge timing limits in soak and real-time qualification.
+
+## 8. Input capture reports the wrong pulse width or frequency
+- **Issue:** A timer captures edges, but calculated period or duty is incorrect near counter wrap or at high input frequency.
+- **Debug:** Compare captured counts with a scope reference, check timer width and prescaler, and inspect overflow/update flags alongside each edge capture.
+- **Cause:** Counter rollover is not included in the elapsed-time calculation, capture flags are overwritten before service, or input filtering rejects short edges.
+- **Fix:** Use rollover-aware arithmetic and a capture sequence that handles overflow and edge ordering; choose a prescaler/filter that preserves the required input bandwidth.
+- **Prevent:** Test known pulse trains across counter wrap, minimum pulse width, and maximum supported frequency.
+
+## 9. PWM output is inverted or active at the wrong idle state
+- **Issue:** The waveform has the expected period and duty number, but the external device turns on during reset, disable, or fault handling.
+- **Debug:** Measure pin state from reset through timer enable/disable and break events; compare channel polarity, idle-state, output-enable, and external gate-driver polarity.
+- **Cause:** Timer polarity or idle-state configuration does not match the board's active-low/active-high interface, or the pin floats before timer ownership begins.
+- **Fix:** Set a safe GPIO state before enabling the timer, configure output polarity/idle state explicitly, and route hardware break shutdown to the required inactive level.
+- **Prevent:** Verify safe output state during reset, startup, timer stop, break, and re-enable on the actual load.
+
+## 10. Timer update takes effect one cycle late or on the wrong channel
+- **Issue:** A period or compare change appears delayed, or changing one channel unexpectedly updates another timer output.
+- **Debug:** Inspect update-generation, preload, master/slave synchronization, DMA burst, and shared timer-instance registers while capturing all related channels.
+- **Cause:** Buffered values wait for an update event that never occurs, software writes the wrong timer instance, or shared ARR/PSC resources affect several channels.
+- **Fix:** Generate or synchronize the intended update event, write the correct instance, and account for shared timer-base registers when assigning channels.
+- **Prevent:** Test dynamic updates for every timer/channel ownership combination and assert the first active cycle after each change.

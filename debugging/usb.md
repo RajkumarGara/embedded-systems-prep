@@ -48,3 +48,24 @@
 - **Cause:** Supply droop, EMI/ground return, or cable/connector loss reduces link margin; unrelated host-driver policy is checked by the host capture.
 - **Fix:** Improve supply/cable/shield/ground, reduce source coupling, and maintain bounded endpoint recovery/reset behavior.
 - **Prevent:** Run USB coexistence and cable-movement stress with final enclosure and RF/load conditions.
+
+## 8. USB works at full speed but fails at high speed
+- **Issue:** Enumeration or transfers succeed at a lower USB rate, but high-speed negotiation fails or produces repeated CRC and retry errors.
+- **Debug:** Compare negotiated speed, eye/signal quality, trace and connector path, PHY reference clock, termination, and host captures across known-good cables and ports.
+- **Cause:** High-speed signal-integrity margin, PHY clocking, termination, or board routing is inadequate even though basic connectivity works.
+- **Fix:** Correct the PHY clock/termination and signal path, remove stubs, and validate the design against the applicable USB electrical requirements.
+- **Prevent:** Qualify high-speed operation with compliance measurements and production cable/connector variants, not enumeration alone.
+
+## 9. USB bulk transfers stall after a short burst
+- **Issue:** Initial data transfers complete, then the host and device repeatedly NAK, halt, or wait indefinitely.
+- **Debug:** Inspect endpoint state, transfer sizes, buffer ownership, short-packet/ZLP handling, queue depth, and host completion status at the first stalled transfer.
+- **Cause:** The device or host disagrees about transfer termination or buffer reuse, or endpoint state is not advanced after completion.
+- **Fix:** Implement the endpoint's packet and transfer-length rules, release buffers only after completion, and recover stalls with the defined clear-halt/reset sequence.
+- **Prevent:** Test exact-multiple and non-multiple packet lengths, short packets, zero-length packets, and back-to-back queueing on multiple hosts.
+
+## 10. USB device fails after VBUS disconnect and reconnect
+- **Issue:** The first connection enumerates, but reconnect leaves the device absent or stuck until a full board reset.
+- **Debug:** Observe VBUS detect, pull-up state, PHY reset, endpoint state, and firmware reinitialization across unplug/replug with different discharge intervals.
+- **Cause:** The device does not fully reset its USB state machine on disconnect, stale endpoint state remains, or VBUS detection is missed during a fast reconnect.
+- **Fix:** Detect disconnect reliably, reset and reinitialize endpoints/PHY in order, and wait for valid VBUS and clock readiness before reconnecting.
+- **Prevent:** Exercise fast and slow reconnects, host suspend, and cable removal during active transfers while checking for clean re-enumeration.

@@ -1,14 +1,14 @@
 # External Memory
 
 ## 1. Memory read/write fails at startup
-- **Issue:** Controller reports timeout, ECC error, or invalid data.
+- **Issue:** Initial external-memory reads or writes time out, raise ECC faults, or return values different from the test pattern.
 - **Debug:** Capture clocks, reset, pin state, bus timing, and memory ID/status registers.
 - **Cause:** Clock/timing, voltage/IO mode, pinmux, or memory initialization sequence is invalid.
 - **Fix:** Correct initialization, timing and drive strength; confirm device voltage and ready state before access.
 - **Prevent:** Characterize timing and validate memory type/size in board bring-up.
 
 ## 2. Random corruption appears after long operation
-- **Issue:** Previously stored patterns or heap data change spontaneously.
+- **Issue:** Data that passed an earlier comparison changes after extended runtime, often during temperature, refresh, or sustained-load stress.
 - **Debug:** Run checker patterns and compare bus scope, temperature, ECC, refresh, and retention conditions.
 - **Cause:** Signal integrity, timing margin, power droop, or refresh/ECC configuration is corrupting data.
 - **Fix:** Improve routing or termination, adjust timing/refresh, and enable ECC/bit recovery where supported.
@@ -48,3 +48,24 @@
 - **Cause:** A memory-part variant or board mux/strap differs from the assumed controller profile.
 - **Fix:** Detect supported memory variants and apply one validated timing/pin/voltage profile; reject unsupported combinations before use.
 - **Prevent:** Add board/revision and memory-ID coverage to bring-up and recovery boot tests.
+
+## 8. External RAM passes basic tests but fails at high bandwidth
+- **Issue:** Simple reads and writes work, but corruption or bus faults appear with CPU, display, or DMA traffic at higher rates.
+- **Debug:** Run address and data patterns while measuring memory clock and inspecting controller wait states, bus arbitration, read/write turnaround, and error counters under concurrent traffic.
+- **Cause:** Timing margin, bus contention, drive strength, or controller turnaround settings are insufficient for the combined bandwidth demand.
+- **Fix:** Recalculate timing from the actual memory clock and device limits, tune drive/termination where supported, and budget concurrent clients explicitly.
+- **Prevent:** Stress maximum mixed CPU/DMA/display traffic across voltage and temperature while checking full-memory patterns and ECC status.
+
+## 9. External memory loses contents after sleep or self-refresh
+- **Issue:** Data is valid before low power but corrupted or unavailable after resume.
+- **Debug:** Verify self-refresh entry/exit, clock and power retention, refresh timing, controller state, and cache flush/invalidation across the transition.
+- **Cause:** The memory was not placed into the required retention mode, refresh stopped too early, or the controller/cache resumed with stale state.
+- **Fix:** Follow the device's self-refresh sequence, preserve required rails and timing, and restore controller and cache state before accessing retained contents.
+- **Prevent:** Test every sleep depth and wake source with patterned data at multiple temperatures and the longest supported retention interval.
+
+## 10. Memory capacity or address lines are misconfigured
+- **Issue:** Lower addresses work while upper regions alias, wrap, or return the contents of another address.
+- **Debug:** Write distinct patterns to addresses around suspected capacity and bank boundaries, then read them back in reverse order; inspect address width and chip-select/bank configuration.
+- **Cause:** The controller is configured for the wrong device density or address mapping, or a board address line is unconnected or swapped.
+- **Fix:** Match geometry and address mapping to the exact memory part and repair the physical address path before relying on the region.
+- **Prevent:** Run address-alias tests across the full declared range during bring-up and every memory configuration change.

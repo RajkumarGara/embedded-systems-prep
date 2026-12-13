@@ -1,7 +1,7 @@
 # Sensor Initialization
 
 ## 1. Sensor probe/initialization fails
-- **Issue:** Driver reports no device or setup timeout.
+- **Issue:** The driver cannot read the expected sensor identity or complete its register setup before the initialization timeout expires.
 - **Debug:** Check supply/reset/power-up timing, ID register, bus response, interrupt, and configuration sequence.
 - **Cause:** Power/clock/bus timing or wrong part/address/variant is preventing initialization.
 - **Fix:** Release reset in the required order, verify ID/address, and apply the correct startup sequence.
@@ -22,7 +22,7 @@
 - **Prevent:** Test sensor combinations and system startup in the hardware bring-up plan.
 
 ## 4. Sensor restarts with stale configuration
-- **Issue:** Settings differ after reset or suspend/resume.
+- **Issue:** After sensor reset or suspend/resume, critical range, rate, or interrupt registers no longer match the application's configured values.
 - **Debug:** Compare registers, firmware state, reset reason, and reinitialization flags.
 - **Cause:** Sensor state is only partly reconfigured or reset-domain/config cache differs.
 - **Fix:** Reinitialize from canonical settings after every reset/resume and verify critical registers.
@@ -48,3 +48,24 @@
 - **Cause:** Firmware starts sampling before sensor settling, supply stability, PLL lock, or internal self-calibration completes.
 - **Fix:** Insert the device-defined settling/calibration interval or gate samples on status and stable supply/clock readiness.
 - **Prevent:** Test cold/warm starts, resume, and worst supply/temperature load while verifying first-sample validity.
+
+## 8. Sensor ID is valid but measurements use the wrong units or scale
+- **Issue:** Initialization and identity checks pass, yet reported temperature, pressure, or motion differs by a consistent scale or offset.
+- **Debug:** Compare raw registers, signedness, bit shifts, sensitivity/scale settings, and conversion formulas with the exact sensor datasheet and configured range.
+- **Cause:** The driver uses coefficients for a different variant or range, interprets signed fields as unsigned, or applies conversion twice.
+- **Fix:** Select the correct variant and range-specific conversion, preserve signed raw values, and validate units at the interface boundary.
+- **Prevent:** Test raw-to-physical conversions with datasheet vectors and known references for every sensor variant and measurement range.
+
+## 9. Sensor interrupt remains asserted and floods the CPU
+- **Issue:** Data-ready, threshold, or motion interrupts retrigger continuously or prevent the device from sleeping.
+- **Debug:** Read the sensor's interrupt source and latch configuration, observe the pin level, and verify whether reading data or writing a status register clears the condition.
+- **Cause:** Latched status is not acknowledged, interrupt polarity/level is misconfigured, or the programmed threshold is continuously true.
+- **Fix:** Clear the documented source, configure edge/level and latch behavior consistently, and choose a threshold with appropriate hysteresis.
+- **Prevent:** Test interrupt assertion and deassertion for normal, threshold, and fault cases while confirming the line returns inactive.
+
+## 10. Sensor bus works at startup but fails after repeated reads
+- **Issue:** Initial register access succeeds, then the sensor stops responding or returns repeated data after many transactions.
+- **Debug:** Track transaction count, bus errors, device status, FIFO/data-ready state, and whether the driver observes required inter-read or conversion timing.
+- **Cause:** A status/data register has read-to-clear or FIFO semantics, the host outruns conversion, or repeated-start/address behavior differs from the device protocol.
+- **Fix:** Follow the register side effects and conversion cadence, drain FIFO data correctly, and recover the bus/device through a bounded reset path.
+- **Prevent:** Soak-test repeated reads at minimum and maximum rates and verify sequence counters, data-ready behavior, and error recovery.

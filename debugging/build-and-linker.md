@@ -1,7 +1,7 @@
 # Build And Linker Failures
 
 ## 1. Linker reports undefined or duplicate symbols
-- **Issue:** Build fails with unresolved or multiply-defined symbol names.
+- **Issue:** Linking stops because a referenced function or variable has no definition, or multiple object files provide conflicting definitions.
 - **Debug:** Trace the symbol to object files and use link map/symbol output to find the owner.
 - **Cause:** Missing source/ library, stale object, preprocessor branch, or multiple definitions are inconsistent.
 - **Fix:** Remove duplicate definitions, link required objects/libraries, and correct conditionally compiled symbols.
@@ -48,3 +48,24 @@
 - **Cause:** Section GC, function multi-versioning, startup dependency assumptions, or link-time optimization changed reachability or ordering.
 - **Fix:** Mark required entry sections and startup dependencies explicitly and test the exact optimized link topology rather than source-only assumptions.
 - **Prevent:** CI should link and boot every optimization/profile variant and reject unexpected section or symbol reachability changes.
+
+## 8. Firmware links but fails because object files use incompatible ABIs
+- **Issue:** Calls return corrupted arguments, structures differ across modules, or failures appear after changing one library or toolchain component.
+- **Debug:** Compare compiler version, target ABI, structure packing, calling convention, floating-point mode, and generated headers for each linked object.
+- **Cause:** Objects or libraries were built with incompatible ABI or configuration flags even though their symbols resolve successfully.
+- **Fix:** Rebuild all components with one pinned target configuration and make ABI-affecting options part of the build dependency key.
+- **Prevent:** Record toolchain/ABI metadata in artifacts and reject mixed object provenance during linking.
+
+## 9. Initialized globals contain zero or garbage on target
+- **Issue:** Global variables have unexpected startup values despite correct source initializers.
+- **Debug:** Inspect `.data` load/runtime addresses, `.bss` bounds, startup copy/zero loops, and bootloader-provided memory state in the map and debugger.
+- **Cause:** Startup code uses incorrect linker symbols, skips a memory bank, or clears a region that contains retained/no-init data.
+- **Fix:** Match startup initialization to linker section symbols and explicitly separate initialized, zeroed, and retained regions.
+- **Prevent:** Add a startup test for representative `.data`, `.bss`, and retained variables in every boot mode and memory configuration.
+
+## 10. Incremental build succeeds with stale generated or object files
+- **Issue:** A clean build differs from a local incremental build, or changing a header/configuration has no effect on the executable.
+- **Debug:** Compare dependency files, generated inputs, timestamps, build commands, and artifact hashes after clean and incremental builds.
+- **Cause:** Build dependencies omit a header, generated file, linker script, or configuration input, so affected objects are not rebuilt.
+- **Fix:** Add complete dependency tracking and regenerate derived inputs when their source or configuration changes.
+- **Prevent:** Compare clean and incremental build hashes in CI and fail when declared build inputs do not explain artifact differences.

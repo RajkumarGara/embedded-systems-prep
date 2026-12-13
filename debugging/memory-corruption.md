@@ -60,3 +60,10 @@
 - **Cause:** An in-place write or split metadata/data commit is not atomic, or retained RAM is reused without validation.
 - **Fix:** Order commits with generation/checksum validation, add rollback where needed, and clear or validate retained state explicitly.
 - **Prevent:** Test power loss at every write/commit state and verify sequence/checksum invariants during recovery.
+
+## 10. Corruption appears only with optimization or a different compiler build
+- **Issue:** A release build crashes or changes values while a debug build behaves correctly, even though the same inputs are used.
+- **Debug:** Capture the first invalid write/read, compare compiler warnings and optimization settings, inspect aliasing/alignment assumptions, and use sanitizers or a reduced reproducer on a host build where possible.
+- **Cause:** Undefined behavior such as an out-of-bounds access, invalid pointer lifetime, strict-aliasing violation, or uninitialized read is exposed by different code generation or timing.
+- **Fix:** Correct the invalid operation rather than relying on debug layout, add explicit bounds and ownership rules, and use well-defined copies/conversions for shared or packed data.
+- **Prevent:** Treat optimization-level changes as a test dimension, keep warnings and undefined-behavior checks enabled, and run representative release builds under stress.

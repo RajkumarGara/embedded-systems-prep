@@ -48,3 +48,24 @@
 - **Cause:** Acceptance or health state never commits or reset/recovery variables are not cleared after success.
 - **Fix:** Commit only after explicit acceptance, clear one-shot recovery mode after a successful/approved recovery, and retain fallback for real failure.
 - **Prevent:** Test update, timeout, watchdog, service-health, and manual recovery combinations end to end.
+
+## 8. Kernel starts but panics before mounting the root filesystem
+- **Issue:** Bootloader output is normal and kernel messages appear, but the system panics or reports that no usable root device exists.
+- **Debug:** Capture the full early console, `root=` argument, initramfs contents, storage-driver probe order, and partition identifiers; confirm the root device is visible before mount.
+- **Cause:** The kernel command line selects the wrong device, the required storage/filesystem driver is unavailable early enough, or the root image is missing or incompatible.
+- **Fix:** Correct the boot argument and image pairing, include required early drivers in the kernel or initramfs, and verify the selected partition has a valid filesystem.
+- **Prevent:** Test kernel and root-image combinations from a clean flash and preserve early-console logs in automated boot tests.
+
+## 9. Bootloader cannot find the expected image after an update
+- **Issue:** An update completes, but the next boot falls back, reports an invalid image, or selects an older slot.
+- **Debug:** Compare slot metadata, image length/hash/signature, bootloader environment, and update commit markers before and after the first reboot.
+- **Cause:** Image data and slot metadata are committed in the wrong order, the bootloader rejects a format/security version, or a power loss left a partial update marked active.
+- **Fix:** Write and verify the inactive image first, commit slot metadata atomically only after validation, and preserve a known-good fallback until acceptance.
+- **Prevent:** Interrupt power at each update stage and verify recovery, slot selection, and rollback on every supported bootloader version.
+
+## 10. Boot console stops at a repeatable point with no later output
+- **Issue:** Every boot ends at the same message or silence, making it unclear whether the system is hung or output moved to another console.
+- **Debug:** Check console device and baud, kernel log level, early-console configuration, boot arguments, and progress through the next boot stage using a second signal such as a GPIO or watchdog trace.
+- **Cause:** The system may be blocked in a driver/init stage, but a console handoff, disabled log level, or wrong serial route can create the same apparent symptom.
+- **Fix:** Restore the correct early and runtime console settings, add stage markers around the suspected transition, and bound waits in the blocking initialization path.
+- **Prevent:** Validate console handoff across bootloader, kernel, and userspace and retain a non-console progress indicator for early-boot failures.

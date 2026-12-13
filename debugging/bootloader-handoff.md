@@ -48,3 +48,24 @@
 - **Cause:** Resume or recovery overwrites image identity, stale retained state selects the wrong vector table, or reset initialization differs from cold start.
 - **Fix:** Validate complete boot/partition metadata before jump and rebuild runtime state explicitly for each boot source and recovery attempt.
 - **Prevent:** Exercise handoff matrix across cold/warm boot, sleep resume, abort, rollback, and repeated update cycles.
+
+## 8. Application runs with interrupts still pointing to the bootloader
+- **Issue:** The application starts and runs initially, but an interrupt later enters a bootloader handler or the default vector unexpectedly.
+- **Debug:** Inspect vector-table base, interrupt controller state, pending flags, and vector contents immediately before and after the jump; trigger one known interrupt after application entry.
+- **Cause:** The vector-table offset was not changed to the application, or a pending bootloader interrupt fires after the application begins.
+- **Fix:** Set the application vector base before enabling interrupts, clear or transfer pending sources deliberately, and verify the application's vector table is valid.
+- **Prevent:** Include a post-handoff test that triggers each critical interrupt and confirms execution reaches the application handler.
+
+## 9. Application instruction fetch fails because cache or memory protection state was inherited
+- **Issue:** The jump reaches the application entry but faults on instruction fetch or reads data from an unexpected memory region.
+- **Debug:** Capture MPU/MMU regions, cache state, memory barriers, executable mappings, and image placement at the handoff boundary; compare with the application linker map.
+- **Cause:** The bootloader leaves stale cache lines or protection attributes that do not permit the application's code/data layout.
+- **Fix:** Clean/invalidate required caches, issue architecture-appropriate barriers, and establish the application's memory protection and executable mappings before entry.
+- **Prevent:** Test handoff from every boot path with cache and protection enabled and verify code/data placement against the final image map.
+
+## 10. Application starts with interrupts globally disabled or an unexpected privilege level
+- **Issue:** Main code runs but interrupts, system calls, or protected operations fail immediately after handoff.
+- **Debug:** Read processor status, interrupt mask, stack mode, privilege level, and exception state at the first application instruction.
+- **Cause:** The bootloader's jump sequence does not restore the CPU execution mode and interrupt state required by the application's startup code.
+- **Fix:** Define and implement a complete CPU-state contract for the jump, entering the expected mode with valid stacks and controlled interrupt enable.
+- **Prevent:** Assert CPU mode, masks, and stack invariants in an early application check for every handoff type.

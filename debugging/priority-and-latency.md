@@ -1,28 +1,28 @@
 # Priority And Latency
 
 ## 1. High-priority work is late
-- **Issue:** Deadline or interrupt latency grows under load.
+- **Issue:** A task or interrupt that meets its deadline at idle responds late once CPU, I/O, or competing interrupt load increases.
 - **Debug:** Measure scheduling/ISR latency, lock hold, priority, CPU affinity, and blocking calls.
 - **Cause:** Priority inversion, CPU saturation, lock contention, or a long critical section is delaying work.
 - **Fix:** Raise or inherit priority safely, shorten locks, isolate or defer work, and bound blocking.
 - **Prevent:** Set worst-case latency budgets and verify with peak load.
 
 ## 2. Lower-priority task starves
-- **Issue:** Task never reaches or rarely regains execution.
+- **Issue:** A ready lower-priority task runs rarely or not at all while higher-priority work remains continuously runnable.
 - **Debug:** Record ready state, run time, preemption count, priority, and mutex owner.
 - **Cause:** Priority ceiling, non-preemptible work, or starvation-prone scheduling is monopolizing CPU.
 - **Fix:** Use preemptible chunks, inheritance, fair scheduling, and bounded service loops.
-- **Prevent:** Stress mixed workload and monitor per-task starvation counters.
+- **Prevent:** Stress mixed-priority workloads and monitor each task's ready time, CPU share, and longest wait.
 
 ## 3. Latency varies widely
-- **Issue:** Average response is acceptable but tails miss deadlines.
+- **Issue:** Typical response time is within budget, but occasional long-tail delays exceed the deadline and disrupt dependent work.
 - **Debug:** Histogram latency and correlate with interrupts, cache, I/O, GC/allocator, and thermal throttling.
-- **Cause:** Bursty blocking or resource contention dominates tail latency.
+- **Cause:** Rare blocking calls or bursts of shared-resource contention create long delays hidden by the average response time.
 - **Fix:** Remove burst sources, preallocate, isolate work, and add back-pressure.
-- **Prevent:** Monitor percentile latency and enforce tail-latency tests.
+- **Prevent:** Track high-percentile latency under peak load and fail tests when the required tail bound is exceeded.
 
 ## 4. Priority change has no effect
-- **Issue:** Task or IRQ remains slow after assigning priority.
+- **Issue:** Raising a task or interrupt's configured priority does not improve its measured dispatch or completion latency.
 - **Debug:** Inspect effective RTOS/IRQ/thread priority and affinity plus inherited locks.
 - **Cause:** Actual priority is clamped, inherited, or migration/affinity is moving work away from the expected core.
 - **Fix:** Set effective priority and affinity explicitly and remove conflicting policy.
@@ -48,3 +48,24 @@
 - **Cause:** Retry/backlog policy creates positive feedback instead of shedding or coalescing work safely.
 - **Fix:** Bound queues, discard stale work, coalesce permitted updates, and apply explicit back-pressure to producers.
 - **Prevent:** Soak-test overload and recovery and verify that age and queue depth stay bounded.
+
+## 8. Interrupt latency increases after enabling another interrupt source
+- **Issue:** A critical ISR was consistently prompt, but its response time grows after a timer, DMA, or communication interrupt is enabled.
+- **Debug:** Measure interrupt arrival and handler entry with a hardware pin; inspect priority grouping, masking duration, nesting, and the execution time of higher-priority handlers.
+- **Cause:** A higher-priority ISR or long critical section masks the critical event, or the priority encoding differs from the assumed RTOS/NVIC convention.
+- **Fix:** Reduce high-priority ISR work, correct priority grouping and masks, and defer noncritical processing to tasks without violating the required ordering.
+- **Prevent:** Measure worst-case interrupt response with all production interrupt sources active and assert a maximum masking interval.
+
+## 9. Priority inheritance fails to prevent inversion
+- **Issue:** A high-priority task still misses deadlines while waiting for a mutex held by low-priority work, despite inheritance being enabled.
+- **Debug:** Trace mutex owner and effective priority through nested locks; verify the exact mutex implementation and whether inheritance is supported for that object.
+- **Cause:** A semaphore or nested lock does not propagate inheritance, the owner blocks on another resource, or the lock is held across slow I/O.
+- **Fix:** Use an inheritance-capable mutex, avoid nested lock chains where possible, and move blocking I/O outside the protected section.
+- **Prevent:** Add a three-task inversion test with nested resource contention and verify the owner is boosted until the critical lock is released.
+
+## 10. Scheduler tick or timer interrupt consumes too much CPU
+- **Issue:** System utilization rises sharply with task count or tick rate, and useful low-priority work falls behind.
+- **Debug:** Measure tick-handler duration and frequency, context-switch rate, and time spent in timer callbacks during representative load.
+- **Cause:** A high-frequency tick, excessive periodic wakeups, or heavy callbacks in timer context are creating avoidable scheduling overhead.
+- **Fix:** Lower the tick frequency when deadlines permit, use tickless or event-driven waits where supported, and defer timer callbacks to bounded task context.
+- **Prevent:** Track scheduler overhead as the number of tasks and timers grows, and verify deadline behavior at the supported maximum configuration.

@@ -48,3 +48,24 @@
 - **Cause:** Shared reference/supply droop, inter-channel switching leakage, or a high-rate software transfer load creates a transient cross-domain error.
 - **Fix:** Add reference and supply decoupling, reserve settling time, and sequence channels or outputs to eliminate the correlated disturbance.
 - **Prevent:** Include full-channel stress sweeps and simultaneous load tests in board qualification.
+
+## 8. ADC reading is consistently near half-scale or full-scale
+- **Issue:** Counts remain pinned near a rail even though the measured input appears within range.
+- **Debug:** Measure the signal at the ADC pin relative to the converter's analog ground and reference, then inspect channel selection, input range, reference configuration, and raw conversion status.
+- **Cause:** The pin voltage is outside the configured reference range, the wrong channel is selected, or an open/high-impedance source is being pulled by the input network.
+- **Fix:** Correct the signal scaling and reference, select the intended channel, and ensure the source can settle within the configured sample time.
+- **Prevent:** Test each channel with known low, midscale, and high voltages while verifying actual pin voltage and raw counts.
+
+## 9. ADC readings are correct individually but wrong during DMA scans
+- **Issue:** Single conversions pass, while a multi-channel DMA sequence contains shifted, duplicated, or stale samples.
+- **Debug:** Compare ADC sequence order, DMA transfer width/count, circular-buffer position, end-of-sequence flags, and cache ownership against a known alternating input pattern.
+- **Cause:** DMA length or channel sequence is misconfigured, the consumer reads across a buffer boundary incorrectly, or cache synchronization is missing.
+- **Fix:** Match DMA count and data width to the conversion sequence, publish complete buffers only after transfer completion, and apply required cache maintenance.
+- **Prevent:** Run continuous scans with distinguishable per-channel voltages across repeated buffer wraps and assert correct channel-to-sample mapping.
+
+## 10. DAC output is noisy or oscillates with no code changes
+- **Issue:** The requested digital code is stable, but the analog output shows ripple, oscillation, or load-dependent noise.
+- **Debug:** Scope the DAC output and reference at the pins under no-load and representative loads; check output stability requirements, analog supply noise, grounding, and external capacitance.
+- **Cause:** Reference ripple, capacitive-load instability, poor grounding, or insufficient output-drive capability is affecting the analog path rather than the digital code.
+- **Fix:** Stabilize and decouple the reference, use a buffer suited to the load/capacitance, and separate noisy return currents from the analog ground path.
+- **Prevent:** Characterize output noise and stability across load and supply conditions using the final PCB layout.

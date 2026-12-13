@@ -48,3 +48,24 @@
 - **Cause:** Receive processing or slave polling cannot keep up, or the queue does not enforce back-pressure, rather than a single mode mismatch.
 - **Fix:** Prioritize receive service, use larger but bounded FIFO/queues, process or drop one complete frame, and wait for slave-ready status before the next burst.
 - **Prevent:** Soak-test maximum sustained throughput with worst-case interrupt/RTOS latency and alert on first overrun or queue high-water mark.
+
+## 8. SPI works without cache but fails when DMA is enabled
+- **Issue:** CPU-driven transfers read correctly, while DMA transfers return stale, repeated, or partially updated bytes.
+- **Debug:** Check DMA address, alignment, memory accessibility, cache state, and completion/error flags. Verify it writes the expected region and the CPU reads only after completion and required cache maintenance.
+- **Cause:** The DMA engine and CPU see different data because cache lines were not cleaned or invalidated, or the buffer is outside DMA-accessible memory.
+- **Fix:** Place buffers in DMA-accessible memory, align them as required, apply cache maintenance and memory barriers, and wait for DMA completion before consuming the response.
+- **Prevent:** Keep a DMA-specific known-register test and exercise aligned, unaligned, short, and boundary-sized transfers on cache-enabled builds.
+
+## 9. Consecutive register reads return repeated or skipped values
+- **Issue:** A burst read succeeds electrically but returns the same register repeatedly or starts at the wrong address.
+- **Debug:** Decode command, address, dummy cycles, and each clocked response byte; compare the sequence with the device's auto-increment and page-boundary rules.
+- **Cause:** The driver assumes address auto-increment or continuous-CS behavior that the slave does not support, or it crosses a page boundary without issuing a new command.
+- **Fix:** Implement the device's documented burst-read sequence, split transfers at page boundaries when required, and validate the first and last register in each burst.
+- **Prevent:** Test sequential reads across ordinary addresses and boundary addresses for every supported device revision.
+
+## 10. One device disrupts other devices on the shared SPI bus
+- **Issue:** A transfer to one slave fails only after another slave was used, or MISO remains driven when no device is selected.
+- **Debug:** Observe every chip-select line and MISO while switching devices, including during timeout and reset paths. Confirm that each slave releases MISO when deselected and that all devices tolerate the selected clock mode and speed.
+- **Cause:** A slave's CS is left active after an error, its output is not tri-stated, or shared bus settings are changed without restoring the next device's required mode.
+- **Fix:** Guarantee CS deassertion on every exit path, serialize bus ownership, and apply per-device mode and speed before asserting that device's CS.
+- **Prevent:** Run alternating-device transfers with injected timeouts and verify exclusive CS assertion and an idle MISO line between transactions.

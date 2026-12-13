@@ -15,14 +15,14 @@
 - **Prevent:** Make build ID and debug artifacts mandatory release inputs.
 
 ## 3. Telemetry is dropped under load
-- **Issue:** Critical events disappear during faults or high traffic.
+- **Issue:** Fault or reset events are missing from the record when the logging queue, network, or storage is under peak load.
 - **Debug:** Measure queue depth, write latency, packet loss, and event counters around the issue.
 - **Cause:** Logging competes with the fault path or uses an undersized synchronous/buffered transport.
 - **Fix:** Split critical from verbose logs, use bounded queues, and avoid blocking in interrupt/fault context.
 - **Prevent:** Load-test telemetry and reserve rate for reset, fault, and safety events.
 
 ## 4. Reported state does not match device behavior
-- **Issue:** Counters, timestamps, or versions disagree with physical evidence.
+- **Issue:** Logged counters, timestamps, or firmware versions conflict with a scope trace, reset history, or the image actually running on the device.
 - **Debug:** Compare monotonic clock, wall clock, boot counter, and capture path with an independent reference.
 - **Cause:** Clock rollover, wraparound, lost timestamps, or misaligned aggregation is corrupting the record.
 - **Fix:** Use monotonic/epoch fields explicitly and include sequence numbers and reset context.
@@ -48,3 +48,24 @@
 - **Cause:** One identity source is retained across reflash/replacement or firmware and backend do not share a stable device/build schema.
 - **Fix:** Define trusted identity precedence and stamp each record at source with immutable unit/build/update context.
 - **Prevent:** Test reflash, module replacement, tenant transfer, and update handoff against backend identity reconciliation.
+
+## 8. Crash dump is truncated at the stack boundary
+- **Issue:** The saved program counter is plausible, but local variables and the preceding call chain are missing or corrupted.
+- **Debug:** Record stack bounds, stack pointer, fault status, and dump length before copying; inspect whether the fault was stack overflow or an invalid frame rather than assuming transport truncation.
+- **Cause:** The fault handler uses the damaged stack, the dump buffer is too small, or the unwinder assumes frames that compiler optimization removed.
+- **Fix:** Capture a bounded register/context record using reserved storage and validate stack bounds before walking frames; use matching symbols and unwind metadata for the exact build.
+- **Prevent:** Deliberately trigger stack overflow and nested faults in tests and verify the minimum useful crash record survives.
+
+## 9. Device stops reporting telemetry after reconnect or network loss
+- **Issue:** Local operation continues, but events created during an outage are missing or arrive duplicated after connectivity returns.
+- **Debug:** Track local sequence numbers, queue occupancy, acknowledgements, retry state, and backend deduplication across disconnect/reconnect cycles.
+- **Cause:** The local spool overflows, acknowledgements are applied before durable storage, or retries resend records without stable event identifiers.
+- **Fix:** Use a bounded durable queue with explicit overflow policy and stable sequence/event IDs; acknowledge only after the chosen persistence or delivery guarantee is met.
+- **Prevent:** Test long outages, full storage, power loss during upload, and repeated acknowledgements, then verify no silent gaps or uncontrolled duplicates.
+
+## 10. Fault telemetry is too large or sensitive to upload safely
+- **Issue:** A dump exceeds storage/network limits or contains memory regions that should not leave the device.
+- **Debug:** Inspect dump sections, compression ratio, upload size limits, retention policy, and data classification for every captured region.
+- **Cause:** Capture includes unrestricted RAM or verbose logs, and privacy/security filtering is not part of the dump format or upload path.
+- **Fix:** Use an explicit allowlist of registers and memory ranges, redact sensitive data, and split or compress records within bounded resource limits.
+- **Prevent:** Scan crash artifacts for secret test patterns and validate size, retention, and access controls before release.

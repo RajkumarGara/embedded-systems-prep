@@ -22,7 +22,7 @@
 - **Prevent:** Review ground return and sensing layout before board release.
 
 ## 4. Rail startup fails in a combined sequence
-- **Issue:** Device or regulator faults after one rail enables.
+- **Issue:** A device or regulator fails only when rails are enabled in combination, although each rail appears correct when tested by itself.
 - **Debug:** Record rail ramp, enable, reset, and PGOOD timing under minimum and maximum load.
 - **Cause:** Ordering, ramp rate, PGOOD, or load current violates converter/device sequencing constraints.
 - **Fix:** Correct enable/PGOOD delays and sequence, and decouple or stagger loads.
@@ -48,3 +48,24 @@
 - **Cause:** Sequencing assumes a full rail discharge or POR state that warm/reset recovery does not provide.
 - **Fix:** Make sequencing independent of previous state, hold reset through rail validity, and reset affected peripherals explicitly after recovery.
 - **Prevent:** Test cold/warm reset and reset-after-low-voltage matrix with scope traces and complete rail timing limits.
+
+## 8. A regulator overheats or enters current limit below its nominal load rating
+- **Issue:** Rail voltage collapses or the regulator shuts down after sustained operation, even though the average load appears within its current rating.
+- **Debug:** Measure regulator temperature, input/output current, switching behavior, airflow, and board copper temperature over time; compare thermal derating and dissipation with the actual input/output voltage difference.
+- **Cause:** Thermal dissipation, poor layout/thermal path, high ripple current, or peak load exceeds the regulator's usable limit under the installed conditions.
+- **Fix:** Reduce dissipation or peak demand, improve thermal spreading and layout, or select a regulator with adequate derated capacity and verified stability.
+- **Prevent:** Run thermal soak at maximum input voltage and load in the final enclosure and monitor junction-temperature margin.
+
+## 9. Rail overshoots when a load is disconnected
+- **Issue:** Removing a motor, radio, or other load causes a voltage spike that resets or damages downstream components.
+- **Debug:** Capture the rail at the load and regulator during fast disconnect; inspect inductor current, output capacitance, reverse-current path, and regulator transient response.
+- **Cause:** Stored energy and control-loop response drive the rail above its limit when load current suddenly falls, or the regulator cannot sink reverse current.
+- **Fix:** Add a designed clamp or discharge path, tune the regulator response, and control load disconnect if safe; size protection for the measured energy.
+- **Prevent:** Test worst-case load release and fault disconnect at maximum input and temperature with overshoot limits enforced.
+
+## 10. A rail measures correctly at the regulator but is low at the load
+- **Issue:** The regulator output is in tolerance, yet a distant IC or connector experiences undervoltage during operation.
+- **Debug:** Measure both ends of the distribution path during peak current and map voltage drop across planes, vias, connectors, fuses, and return paths.
+- **Cause:** Trace/connector resistance, current crowding, or shared return impedance consumes the load's voltage margin.
+- **Fix:** Improve conductor and return-path sizing, move remote sensing where supported, or distribute power closer to the load while maintaining stability.
+- **Prevent:** Verify voltage at the most remote load under peak current and include connector/contact aging in the margin budget.

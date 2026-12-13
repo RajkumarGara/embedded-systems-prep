@@ -5,10 +5,10 @@
 - **Debug:** Read kernel log, DT/firmware node, resource/clock/regulator dependencies, and probe deferrals.
 - **Cause:** Node/resource mismatch or a required clock/regulator/supply dependency is unavailable.
 - **Fix:** Correct DT/resource definitions and dependency initialization; defer only when truly unavailable.
-- **Prevent:** Boot-test every board variant and required probe dependency.
+- **Prevent:** Boot-test every board variant and verify that each required resource provider probes successfully.
 
 ## 2. I/O request hangs or times out
-- **Issue:** Read/write, ioctl, or device open never completes.
+- **Issue:** A process blocks indefinitely or reaches its timeout during device open, read/write, or ioctl, while the driver request remains incomplete.
 - **Debug:** Check process wait state, kernel logs, queue state, hardware status, timeout/retry, and lock ownership.
 - **Cause:** Hardware is stalled, work queue/IRQ callback is blocked, or a lock or completion is never released.
 - **Fix:** Bound waits, recover hardware, release locks on all paths, and return focused errors.
@@ -48,3 +48,24 @@
 - **Cause:** A callback or work item outlives object ownership or remove waits for work from the wrong context.
 - **Fix:** Quiesce IRQ/work/timers, unregister callbacks, drain references, then free state; use asynchronous removal only with owned completion.
 - **Prevent:** Stress bind/unbind, module unload, suspend, and active-I/O combinations under load.
+
+## 8. Driver works until the device is opened or closed repeatedly
+- **Issue:** Repeated open/close cycles leak resources, fail after a limit, or leave interrupts and hardware active after the final close.
+- **Debug:** Track reference counts, file-operation paths, runtime-PM usage, allocation/free pairs, and enable/disable calls through success and error paths.
+- **Cause:** Resource acquisition and release are unbalanced, or an error path skips cleanup and leaves the device in a partially initialized state.
+- **Fix:** Pair each acquired resource with structured cleanup, make open/close state transitions explicit, and return the device to a known idle state after the last user exits.
+- **Prevent:** Run repeated open/close tests with injected allocation and hardware failures while checking for leaks and residual activity.
+
+## 9. Interrupt handler runs but user-space never receives the event
+- **Issue:** Hardware status changes and the ISR counter increments, yet poll/select/read blocks or returns no event.
+- **Debug:** Trace IRQ acknowledgement, wait-queue wakeups, event flags, memory ordering, and the user-space poll/read path for the same event sequence.
+- **Cause:** The driver clears state before publishing it, wakes the wrong queue, or has a race between event check and sleep that loses the notification.
+- **Fix:** Store event state before waking waiters, use the correct synchronization primitives, and make poll/read observe a persistent condition rather than a transient wakeup alone.
+- **Prevent:** Stress events at the check-to-sleep boundary and verify no event is lost across concurrent readers and device reset.
+
+## 10. Driver data is corrupt only with DMA or a non-coherent device
+- **Issue:** CPU-driven I/O passes, but DMA or a peripheral bus returns stale data or corrupts adjacent memory.
+- **Debug:** Check DMA addressability, mapping direction, transfer length, cache ownership, alignment, and completion ordering; compare against a known uncached or CPU-copy path.
+- **Cause:** The buffer mapping or cache synchronization does not match the device's access direction, or the device can access beyond the allocated buffer.
+- **Fix:** Use the kernel DMA mapping APIs with correct directions and lengths, synchronize ownership at transfer boundaries, and keep buffers alive until completion.
+- **Prevent:** Run integrity-pattern tests across alignment and size boundaries with IOMMU/DMA debugging enabled.
